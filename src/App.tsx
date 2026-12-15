@@ -1,0 +1,388 @@
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { PWAProvider, usePWAInstall } from './context/PWAContext';
+import { SpeechProvider } from './context/SpeechContext';
+import { FoodScan } from './types';
+import { analyzeBarcodeOfflineFirst, saveScanToFirestore, syncOfflineData } from './services/scanService';
+import { ensureCatalogSeeded } from './db/localFoodDb';
+import { Loader2, Barcode, AlertTriangle, PlusCircle, Camera, X } from 'lucide-react';
+
+// Components
+import { SplashScreen } from './components/SplashScreen';
+import { Header } from './components/Header';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { BottomNav } from './components/BottomNav';
+import { BarcodeScannerModal } from './components/BarcodeScannerModal';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
+import { PWAInstallModal } from './components/PWAInstallButton';
+import { AdminPasscodeModal } from './components/AdminPasscodeModal';
+import { AddProductModal } from './components/AddProductModal';
+
+// Pages
+import { DashboardPage } from './pages/DashboardPage';
+import { ScannerPage } from './pages/ScannerPage';
+import { ResultPage } from './pages/ResultPage';
+import { SearchPage } from './pages/SearchPage';
+import { HistoryPage } from './pages/HistoryPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { SettingsPage } from './pages/SettingsPage';
+import { AuthPage } from './pages/AuthPage';
+import { ComparePage } from './pages/ComparePage';
+import { AdminPage } from './pages/AdminPage';
+
+function AppContent() {
+  const navigate = useNavigate();
+  const { t } = useTheme();
+  const { userProfile, updateUserStats } = useAuth();
+  const { deferredPrompt, triggerInstallOrGuide } = usePWAInstall();
+
+  const [showSplash, setShowSplash] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
+      (window.navigator as { standalone?: boolean }).standalone === true
+    );
+  });
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [showAdminPrompt, setShowAdminPrompt] = useState(false);
+  const [showBarcodeModal, setShowBarcodeModal] = useState(false);
+  const [barcodeLoading, setBarcodeLoading] = useState(false);
+  const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
+  const [unknownBarcodeMsg, setUnknownBarcodeMsg] = useState<string>('');
+  const [addModalBarcode, setAddModalBarcode] = useState<string | null>(null);
+  const [currentScan, setCurrentScan] = useState<FoodScan | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void ensureCatalogSeeded();
+  }, []);
+
+  useEffect(() => {
+    const onOnline = () => {
+      void syncOfflineData(userProfile?.uid);
+    };
+    window.addEventListener('online', onOnline);
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      void syncOfflineData(userProfile?.uid);
+    }
+    return () => window.removeEventListener('online', onOnline);
+  }, [userProfile?.uid]);
+
+  const openUserLoginOnWrongPasscode = () => {
+    setShowAdminPrompt(false);
+    setAuthNotice(t.adminWrongPasscodeNotice);
+    setShowAuthModal(true);
+    navigate('/');
+  };
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3500);
+  };
+
+  const handleInstallPWA = () => {
+    void triggerInstallOrGuide();
+  };
+
+  const handleBarcodeScan = async (barcode: string) => {
+    setShowBarcodeModal(false);
+    setBarcodeLoading(true);
+    try {
+      const uid = userProfile?.uid || 'guest';
+      const res = await analyzeBarcodeOfflineFirst(barcode, uid);
+      if (res.found && res.data) {
+        const isHealthy = (res.data.healthScore || 50) >= 60;
+        const { id: _ignoreId, ...rest } = res.data;
+        const scanPayload: Omit<FoodScan, 'id'> = {
+          ...rest,
+          userId: uid,
+          createdAt: res.data.createdAt || new Date().toISOString(),
+          isFavorite: false,
+        };
+        const saved = await saveScanToFirestore(scanPayload, uid);
+        await updateUserStats(isHealthy);
+        setCurrentScan(saved);
+        navigate('/result');
+      } else {
+        setUnknownBarcode(res.barcode || barcode);
+        setUnknownBarcodeMsg(res.message || t.barcodeUnavailableMsg);
+      }
+    } catch {
+      showToast(t.barcodeFailedMsg);
+    } finally {
+      setBarcodeLoading(false);
+    }
+  };
+
+  const handleSelectScan = (scan: FoodScan) => {
+    setCurrentScan(scan);
+    navigate('/result');
+  };
+
+  if (showSplash) {
+    return <SplashScreen onFinish={() => setShowSplash(false)} />;
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col font-['Plus_Jakarta_Sans'] selection:bg-emerald-500 selection:text-white transition-colors">
+      <Header
+        onOpenAuth={() => {
+          setAuthNotice(null);
+          setShowAuthModal(true);
+        }}
+        onOpenProfile={() => navigate('/profile')}
+        deferredPrompt={deferredPrompt}
+        onInstallPWA={handleInstallPWA}
+      />
+
+      <OfflineIndicator />
+      <PWAInstallBanner />
+      <PWAInstallModal />
+
+      {toastMsg && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border border-slate-700 text-center">
+          {toastMsg}
+        </div>
+      )}
+
+      {barcodeLoading && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/75 backdrop-blur-sm p-6 text-white text-center space-y-3">
+          <div className="relative p-4 rounded-3xl bg-slate-900 border border-emerald-500/40 shadow-2xl">
+            <Barcode className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
+            <Loader2 className="w-6 h-6 text-emerald-400 animate-spin mx-auto" />
+          </div>
+          <p className="text-sm font-bold font-['Outfit']">Looking up local product database...</p>
+          <p className="text-xs text-slate-300 max-w-xs">{t.analyzingDetails}</p>
+        </div>
+      )}
+
+      {/* Honest Unknown Barcode Prompt */}
+      {unknownBarcode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 dark:bg-slate-950/85 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2.5 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold font-['Outfit'] text-slate-900 dark:text-white">
+                    Product Not Found Locally
+                  </h3>
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    Barcode: {unknownBarcode}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnknownBarcode(null)}
+                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {unknownBarcodeMsg}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+              NutriScan does not guess or fabricate missing nutrition facts. You can add verified label details to your offline catalog or photograph the nutrition table for offline OCR.
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const code = unknownBarcode;
+                  setUnknownBarcode(null);
+                  setAddModalBarcode(code);
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5"
+              >
+                <PlusCircle className="w-4 h-4" />
+                <span>Add Product to Local Database</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUnknownBarcode(null);
+                  navigate('/scan', { state: { mode: 'photo' } });
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5"
+              >
+                <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Scan Label via Offline OCR</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {addModalBarcode !== null && (
+        <AddProductModal
+          initialBarcode={addModalBarcode}
+          onClose={() => setAddModalBarcode(null)}
+          onSaved={(savedScan) => {
+            setAddModalBarcode(null);
+            setCurrentScan(savedScan);
+            navigate('/result');
+          }}
+        />
+      )}
+
+      <main className="flex-1">
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <DashboardPage
+                onOpenBarcodeScanner={() => setShowBarcodeModal(true)}
+                onSelectScan={handleSelectScan}
+                onOpenAdmin={() => setShowAdminPrompt(true)}
+              />
+            }
+          />
+          <Route
+            path="/scan"
+            element={
+              <ScannerPage
+                onScanComplete={(scan) => setCurrentScan(scan)}
+                onOpenBarcodeScanner={() => setShowBarcodeModal(true)}
+              />
+            }
+          />
+          <Route
+            path="/result"
+            element={
+              <ResultPage
+                scan={currentScan}
+                onBack={() => navigate('/')}
+              />
+            }
+          />
+          <Route
+            path="/search"
+            element={<SearchPage onSelectScan={handleSelectScan} />}
+          />
+          <Route
+            path="/history"
+            element={<HistoryPage onSelectScan={handleSelectScan} />}
+          />
+          <Route
+            path="/saved"
+            element={<HistoryPage onSelectScan={handleSelectScan} initialFilter="favorites" />}
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProfilePage
+                onOpenAuth={() => {
+                  setAuthNotice(null);
+                  setShowAuthModal(true);
+                }}
+              />
+            }
+          />
+          <Route
+            path="/compare"
+            element={<ComparePage onSelectScan={handleSelectScan} />}
+          />
+          <Route
+            path="/admin"
+            element={
+              <AdminPage
+                onExitAdmin={() => navigate('/')}
+                onWrongPasscode={openUserLoginOnWrongPasscode}
+              />
+            }
+          />
+          <Route
+            path="/login"
+            element={
+              <AuthPage
+                onSuccess={() => navigate('/')}
+                onOpenAdmin={() => setShowAdminPrompt(true)}
+                noticeMessage={authNotice}
+              />
+            }
+          />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Routes>
+      </main>
+
+      {/* Barcode Scanner Modal */}
+      {showBarcodeModal && (
+        <BarcodeScannerModal
+          onScanBarcode={handleBarcodeScan}
+          onClose={() => setShowBarcodeModal(false)}
+          onFallbackToPhotos={() => {
+            setShowBarcodeModal(false);
+            navigate('/scan', { state: { mode: 'photo' } });
+          }}
+        />
+      )}
+
+      {/* Admin Passcode Modal */}
+      {showAdminPrompt && (
+        <AdminPasscodeModal
+          onClose={() => setShowAdminPrompt(false)}
+          onSuccess={() => {
+            setShowAdminPrompt(false);
+            setShowAuthModal(false);
+            setAuthNotice(null);
+            navigate('/admin');
+          }}
+          onWrongPasscode={openUserLoginOnWrongPasscode}
+        />
+      )}
+
+      {/* Auth Screen Modal */}
+      {showAuthModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-50 dark:bg-slate-950">
+          <button
+            onClick={() => {
+              setShowAuthModal(false);
+              setAuthNotice(null);
+            }}
+            className="fixed top-4 right-4 z-50 p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-900 rounded-full border border-slate-200 dark:border-slate-800 shadow-md"
+          >
+            ✕
+          </button>
+          <AuthPage
+            onClose={() => {
+              setShowAuthModal(false);
+              setAuthNotice(null);
+            }}
+            onOpenAdmin={() => {
+              setShowAuthModal(false);
+              setShowAdminPrompt(true);
+            }}
+            noticeMessage={authNotice}
+          />
+        </div>
+      )}
+
+      <BottomNav />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <PWAProvider>
+        <SpeechProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <AppContent />
+            </BrowserRouter>
+          </AuthProvider>
+        </SpeechProvider>
+      </PWAProvider>
+    </ThemeProvider>
+  );
+}

@@ -1,0 +1,116 @@
+{
+  "generatedAt": "2026-12-11T17:16:25.019Z",
+  "catalogVersion": "2026.12.3",
+  "curatedSeedCount": 56,
+  "rawOpenFoodFactsFetched": 54711,
+  "bulkArchiveRowsScanned": 5143,
+  "rejectedDuringCleaning": {
+    "invalid_barcode_length": 154,
+    "invalid_gs1_checksum": 839,
+    "missing_name": 65,
+    "insufficient_metadata": 3406
+  },
+  "duplicatesRemoved": 0,
+  "finalCatalogSize": 50200,
+  "shardCount": 21,
+  "verifiedProducts": 45550,
+  "distinctDairyBrands": 2538,
+  "averageQualityScore": 92,
+  "categoryDistribution": {
+    "Sauces & Spreads": 4544,
+    "Juices & Beverages": 7165,
+    "Noodles & Pasta": 3597,
+    "Biscuits & Cookies": 6385,
+    "Milk & Dairy": 9240,
+    "Chips & Snacks": 2361,
+    "Breakfast Cereals": 5499,
+    "Chocolates & Confectionery": 2938,
+    "Protein & Bars": 2437,
+    "Condiments & Spices": 2202,
+    "Bread & Bakery": 1632,
+    "Pantry Staples": 2200
+  },
+  "countryCount": 196,
+  "topCountries": [
+    [
+      "United-states",
+      12285
+    ],
+    [
+      "United-kingdom",
+      6889
+    ],
+    [
+      "France",
+      6419
+    ],
+    [
+      "United States",
+      4433
+    ],
+    [
+      "Germany",
+      2291
+    ],
+    [
+      "Canada",
+      2061
+    ],
+    [
+      "India",
+      2054
+    ],
+    [
+      "Australia",
+      1325
+    ],
+    [
+      "Belgium",
+      1030
+    ],
+    [
+      "Ireland",
+      967
+    ],
+    [
+      "Bulgaria",
+      925
+    ],
+    [
+      "Italy",
+      731
+    ],
+    [
+      "Spain",
+      645
+    ],
+    [
+      "Netherlands",
+      583
+    ],
+    [
+      "Greece",
+      544
+    ],
+    [
+      "Austria",
+      377
+    ],
+    [
+      "Switzerland",
+      342
+    ],
+    [
+      "Romania",
+      298
+    ],
+    [
+      "Poland",
+      267
+    ],
+    [
+      "Morocco",
+      256
+    ]
+  ]
+}
