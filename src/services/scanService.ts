@@ -277,7 +277,8 @@ export async function deleteScanFromFirestore(scanId: string, userId: string): P
 }
 
 function getActiveAnalysisPreferences() {
-  const language = localStorage.getItem('nutriscan_lang') || 'English';
+  const language =
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('nutriscan_lang') : null) || 'English';
   const dietaryPreferences = getStoredDietaryPreferences();
   const allergyPreferences = getStoredAllergyPreferences();
   return { language, dietaryPreferences, allergyPreferences };
@@ -509,15 +510,22 @@ export async function searchProductsOfflineFirst(
 
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
   const trimmed = queryStr.trim();
-  if (!isOnline || trimmed.length < 2 || mappedLocal.length >= 6) {
+  if (!isOnline || trimmed.length < 2 || mappedLocal.length >= 2) {
     return mappedLocal;
   }
+
+  const queryTokens = trimmed
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
 
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4500);
     const offRes = await fetch(
-      `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(trimmed)}&search_simple=1&action=process&json=1&page_size=8`,
+      `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(trimmed)}&search_simple=1&action=process&json=1&page_size=10`,
       { signal: controller.signal }
     );
     clearTimeout(timer);
@@ -528,11 +536,15 @@ export async function searchProductsOfflineFirst(
       if (Array.isArray(data?.products)) {
         for (const p of data.products) {
           const code = cleanBarcodeDigits(p.code || '');
-          if (!code || seenBarcodes.has(code)) continue;
+          const nameRaw = String(p.product_name || p.product_name_en || '').trim();
+          const brandRaw = String(p.brands || '').trim();
+          if (!code || !nameRaw || seenBarcodes.has(code)) continue;
+          const hay = `${nameRaw} ${brandRaw}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+          if (queryTokens.length > 0 && !queryTokens.every((t) => hay.includes(t))) continue;
           seenBarcodes.add(code);
           mappedLocal.push({
-            productName: p.product_name || p.product_name_en || trimmed,
-            brand: p.brands || 'Open Food Facts',
+            productName: nameRaw,
+            brand: brandRaw || 'Open Food Facts',
             barcode: code,
             category: p.categories || '',
             country: p.countries || '',

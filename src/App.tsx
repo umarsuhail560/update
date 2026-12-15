@@ -53,8 +53,33 @@ function AppContent() {
   const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
   const [unknownBarcodeMsg, setUnknownBarcodeMsg] = useState<string>('');
   const [addModalBarcode, setAddModalBarcode] = useState<string | null>(null);
-  const [currentScan, setCurrentScan] = useState<FoodScan | null>(null);
+  const ACTIVE_SCAN_STORAGE_KEY = 'nutriscan_active_scan';
+  const [currentScan, setCurrentScan] = useState<FoodScan | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(ACTIVE_SCAN_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as FoodScan) : null;
+    } catch {
+      return null;
+    }
+  });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const updateActiveScan = (scan: FoodScan | null) => {
+    setCurrentScan(scan);
+    try {
+      if (!scan) {
+        sessionStorage.removeItem(ACTIVE_SCAN_STORAGE_KEY);
+        return;
+      }
+      const copy = { ...scan };
+      if (typeof copy.imageUrl === 'string' && copy.imageUrl.startsWith('data:') && copy.imageUrl.length > 200000) {
+        delete copy.imageUrl;
+      }
+      sessionStorage.setItem(ACTIVE_SCAN_STORAGE_KEY, JSON.stringify(copy));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   useEffect(() => {
     void ensureCatalogSeeded();
@@ -104,7 +129,7 @@ function AppContent() {
         };
         const saved = await saveScanToFirestore(scanPayload, uid);
         await updateUserStats(isHealthy);
-        setCurrentScan(saved);
+        updateActiveScan(saved);
         navigate('/result');
       } else {
         setUnknownBarcode(res.barcode || barcode);
@@ -118,7 +143,7 @@ function AppContent() {
   };
 
   const handleSelectScan = (scan: FoodScan) => {
-    setCurrentScan(scan);
+    updateActiveScan(scan);
     navigate('/result');
   };
 
@@ -159,28 +184,30 @@ function AppContent() {
         </div>
       )}
 
-      {/* Honest Unknown Barcode Prompt */}
+      {/* Honest Unknown Barcode Prompt (Mobile Bottom Sheet / Modal) */}
       {unknownBarcode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 dark:bg-slate-950/85 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/70 dark:bg-slate-950/85 backdrop-blur-sm sm:p-4">
+          <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 pb-safe space-y-4 shadow-2xl">
+            <div className="sm:hidden w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1" />
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2.5 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex-shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-base font-bold font-['Outfit'] text-slate-900 dark:text-white">
                     Product Not Found Locally
                   </h3>
-                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
                     Barcode: {unknownBarcode}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Close prompt"
                 onClick={() => setUnknownBarcode(null)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                className="w-11 h-11 sm:w-9 sm:h-9 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center flex-shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -201,7 +228,7 @@ function AppContent() {
                   setUnknownBarcode(null);
                   setAddModalBarcode(code);
                 }}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5"
+                className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>Add Product to Local Database</span>
@@ -212,7 +239,7 @@ function AppContent() {
                   setUnknownBarcode(null);
                   navigate('/scan', { state: { mode: 'photo' } });
                 }}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5"
+                className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5"
               >
                 <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>Scan Label via Offline OCR</span>
@@ -228,7 +255,7 @@ function AppContent() {
           onClose={() => setAddModalBarcode(null)}
           onSaved={(savedScan) => {
             setAddModalBarcode(null);
-            setCurrentScan(savedScan);
+            updateActiveScan(savedScan);
             navigate('/result');
           }}
         />
@@ -250,7 +277,7 @@ function AppContent() {
             path="/scan"
             element={
               <ScannerPage
-                onScanComplete={(scan) => setCurrentScan(scan)}
+                onScanComplete={(scan) => updateActiveScan(scan)}
                 onOpenBarcodeScanner={() => setShowBarcodeModal(true)}
               />
             }
@@ -261,6 +288,7 @@ function AppContent() {
               <ResultPage
                 scan={currentScan}
                 onBack={() => navigate('/')}
+                onScanUpdated={(updated) => updateActiveScan(updated)}
               />
             }
           />
@@ -344,13 +372,15 @@ function AppContent() {
       {showAuthModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-50 dark:bg-slate-950">
           <button
+            type="button"
+            aria-label="Close sign-in modal"
             onClick={() => {
               setShowAuthModal(false);
               setAuthNotice(null);
             }}
-            className="fixed top-4 right-4 z-50 p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-900 rounded-full border border-slate-200 dark:border-slate-800 shadow-md"
+            className="fixed top-4 right-4 z-50 w-11 h-11 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-900 rounded-full border border-slate-200 dark:border-slate-800 shadow-md flex items-center justify-center"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
           <AuthPage
             onClose={() => {

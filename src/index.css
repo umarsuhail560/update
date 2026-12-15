@@ -8,6 +8,7 @@
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overscroll-behavior-y: contain;
   }
 
   button,
@@ -32,6 +33,9 @@
   .scrollbar-none {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
   }
   .pb-safe {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));

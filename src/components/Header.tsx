@@ -45,18 +45,18 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 pt-safe bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Brand Identity */}
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="flex items-center gap-2.5 text-left focus:outline-none group flex-shrink-0 min-h-[40px]"
+          className="flex items-center gap-2 sm:gap-2.5 text-left focus:outline-none group flex-shrink-0 min-h-[44px]"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-600 flex items-center justify-center shadow-sm group-hover:bg-emerald-700 transition-colors">
-            <Scan className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+          <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center shadow-sm group-hover:bg-emerald-700 transition-colors">
+            <Scan className="w-5 h-5 text-white" />
           </div>
-          <span className="text-base sm:text-lg font-extrabold font-['Outfit'] tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+          <span className="text-[15px] sm:text-lg font-extrabold font-['Outfit'] tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
             {t.appName}
           </span>
         </button>
@@ -69,6 +69,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 key={item.path}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => navigate(item.path)}
                 className={`relative px-3 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
                   active
@@ -82,8 +83,8 @@ export const Header: React.FC<HeaderProps> = ({
           })}
         </nav>
 
-        {/* Right: Primary Action + Compact Utility Cluster */}
-        <div className="flex items-center gap-2 flex-shrink-0">
+        {/* Right: Primary Action + Compact Touch Utility Cluster */}
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           <button
             type="button"
             onClick={() => navigate('/scan')}
@@ -97,10 +98,11 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onInstallPWA}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors min-h-[38px]"
+              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
               title={deferredPrompt ? t.installApp : t.addToHomeScreen}
+              aria-label={deferredPrompt ? t.installApp : t.install}
             >
-              <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span className="hidden sm:inline">{deferredPrompt ? t.installApp : t.install}</span>
             </button>
           )}
@@ -108,7 +110,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={toggleTheme}
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center transition-colors"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center transition-colors"
             title={t.toggleTheme}
             aria-label={t.toggleTheme}
           >
@@ -123,7 +125,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenProfile}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-emerald-600 text-white border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden hover:ring-2 hover:ring-emerald-500 transition-all"
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-emerald-600 text-white border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden hover:ring-2 hover:ring-emerald-500 transition-all"
               title={userProfile.displayName || t.profile}
               aria-label={t.profile}
             >
@@ -143,7 +145,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors min-h-[38px]"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
             >
               <UserIcon className="w-3.5 h-3.5" />
               <span>{t.signIn}</span>

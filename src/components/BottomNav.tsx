@@ -37,9 +37,10 @@ export const BottomNav: React.FC = () => {
               <button
                 key={item.path}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => navigate(item.path)}
                 aria-label={item.label}
-                className="flex flex-col items-center justify-center min-h-[48px] py-1 focus:outline-none group"
+                className="flex flex-col items-center justify-center min-h-[50px] py-1 focus:outline-none group"
               >
                 <div
                   className={`w-12 h-9 rounded-xl flex items-center justify-center transition-all shadow-sm ${
@@ -50,7 +51,7 @@ export const BottomNav: React.FC = () => {
                 >
                   <Icon className="w-5 h-5" />
                 </div>
-                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5 leading-none">
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-1 leading-none">
                   {item.label}
                 </span>
               </button>
@@ -61,10 +62,11 @@ export const BottomNav: React.FC = () => {
             <button
               key={item.path}
               type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => navigate(item.path)}
-              className={`flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-xl transition-colors ${
+              className={`relative flex flex-col items-center justify-center min-h-[50px] py-1 px-1 rounded-xl transition-colors ${
                 isActive
-                  ? 'text-emerald-700 dark:text-emerald-400 font-bold'
+                  ? 'text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-50/60 dark:bg-emerald-500/10'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
               }`}
             >

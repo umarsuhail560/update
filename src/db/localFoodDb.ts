@@ -42,14 +42,92 @@ interface SearchIndexEntry {
   barcodeAliases: string[];
   productName: string;
   productNameLower: string;
+  nameNorm: string;
+  nameCompact: string;
+  nameWords: Set<string>;
+  nameWordList: string[];
   brand: string;
   brandLower: string;
+  brandNorm: string;
+  brandWords: Set<string>;
+  brandWordList: string[];
   category: FoodCategory;
   categoryLower: string;
+  categoryNorm: string;
   country: string;
   verificationStatus: CatalogProduct['verificationStatus'];
   dataQualityScore: number;
   ingredientsPreviewLower: string;
+}
+
+export function normalizeSearchText(raw: string): string {
+  return String(raw || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+const SINGULAR_EXACT_MAP: Record<string, string> = {
+  biscuits: 'biscuit',
+  cookies: 'cookie',
+  noodles: 'noodle',
+  chips: 'chip',
+  crisps: 'crisp',
+  oats: 'oat',
+  chocolates: 'chocolate',
+  crackers: 'cracker',
+  snacks: 'snack',
+  juices: 'juice',
+  cereals: 'cereal',
+  drinks: 'drink',
+  packets: 'packet',
+  bars: 'bar',
+  spreads: 'spread',
+  almonds: 'almond',
+  peanuts: 'peanut',
+  rusks: 'rusk',
+  cakes: 'cake',
+  wafers: 'wafer',
+  yogurts: 'yogurt',
+  yoghurt: 'yogurt',
+  yoghurts: 'yogurt',
+};
+
+function stemSearchToken(tok: string): string {
+  if (SINGULAR_EXACT_MAP[tok]) return SINGULAR_EXACT_MAP[tok];
+  if (tok.length > 4 && tok.endsWith('s') && !tok.endsWith('ss')) {
+    return tok.slice(0, -1);
+  }
+  return tok;
+}
+
+function tokenizeNormalizedWords(norm: string): string[] {
+  if (!norm) return [];
+  return norm.split(/\s+/).filter(Boolean);
+}
+
+function buildStemmedWordSet(words: string[]): Set<string> {
+  const set = new Set<string>();
+  for (const w of words) {
+    set.add(w);
+    const stem = stemSearchToken(w);
+    if (stem !== w) set.add(stem);
+  }
+  return set;
+}
+
+function containsWholePhrase(hayNorm: string, phraseNorm: string): boolean {
+  if (!hayNorm || !phraseNorm) return false;
+  if (hayNorm === phraseNorm) return true;
+  return (` ${hayNorm} `).includes(` ${phraseNorm} `);
+}
+
+function startsWithWholePhrase(hayNorm: string, phraseNorm: string): boolean {
+  if (!hayNorm || !phraseNorm) return false;
+  return hayNorm === phraseNorm || hayNorm.startsWith(`${phraseNorm} `);
 }
 
 function isIndexedDbAvailable(): boolean {
@@ -61,25 +139,39 @@ const memoryProducts = new Map<string, CatalogProduct>();
 const memoryMeta = new Map<string, any>();
 const memorySyncQueue: any[] = [];
 
-// Lightweight in-memory search index for <15ms search across 24,000+ products
+// Lightweight in-memory search index for <15ms search across 50,200+ products
 let searchIndexCache: SearchIndexEntry[] | null = null;
 let searchIndexPromise: Promise<SearchIndexEntry[]> | null = null;
 
 function toSearchIndexEntry(p: CatalogProduct): SearchIndexEntry {
+  const nameNorm = normalizeSearchText(p.productName);
+  const nameWordList = tokenizeNormalizedWords(nameNorm);
+  const brandNorm = normalizeSearchText(p.brand);
+  const brandWordList = tokenizeNormalizedWords(brandNorm);
+  const categoryNorm = normalizeSearchText(p.category);
+
   return {
     id: p.id,
     barcode: p.barcode,
     barcodeAliases: p.barcodeAliases || [p.barcode],
     productName: p.productName,
     productNameLower: p.productName.toLowerCase(),
+    nameNorm,
+    nameCompact: nameNorm.replace(/\s+/g, ''),
+    nameWords: buildStemmedWordSet(nameWordList),
+    nameWordList,
     brand: p.brand,
     brandLower: p.brand.toLowerCase(),
+    brandNorm,
+    brandWords: buildStemmedWordSet(brandWordList),
+    brandWordList,
     category: p.category,
     categoryLower: p.category.toLowerCase(),
+    categoryNorm,
     country: p.country,
     verificationStatus: p.verificationStatus,
     dataQualityScore: p.dataQualityScore,
-    ingredientsPreviewLower: (p.ingredientsText || '').slice(0, 180).toLowerCase(),
+    ingredientsPreviewLower: normalizeSearchText((p.ingredientsText || '').slice(0, 180)),
   };
 }
 
@@ -156,7 +248,7 @@ async function putProductsInBatches(db: IDBDatabase, products: CatalogProduct[],
 let seedPromise: Promise<void> | null = null;
 
 /**
- * Ensures the preloaded packaged-food catalog (24,000+ products via sharded chunks)
+ * Ensures the preloaded packaged-food catalog (50,200+ products via sharded chunks)
  * is indexed inside IndexedDB. Preserves user-submitted products across catalog updates.
  */
 export async function ensureCatalogSeeded(
@@ -354,8 +446,19 @@ export async function lookupProductByBarcodeOffline(rawBarcode: string): Promise
   return null;
 }
 
+function scoreTokenAgainstWordSet(tok: string, words: Set<string>, wordList: string[]): number {
+  const stem = stemSearchToken(tok);
+  if (words.has(tok) || words.has(stem)) return 2; // exact word / singular-plural match
+  if (tok.length >= 3) {
+    for (const w of wordList) {
+      if (w.startsWith(tok)) return 1; // clean word-prefix match (never arbitrary mid-word substring)
+    }
+  }
+  return 0;
+}
+
 /**
- * Fast offline keyword & category search across 24,000+ products using the lightweight in-memory index.
+ * High-accuracy word-boundary, phrase, and brand+product offline search across 50,200+ products.
  */
 export async function searchProductsOffline(
   queryText: string,
@@ -364,55 +467,162 @@ export async function searchProductsOffline(
 ): Promise<CatalogProduct[]> {
   await ensureCatalogSeeded();
   const index = await getSearchIndex();
-  const q = queryText.trim().toLowerCase();
+  const qNorm = normalizeSearchText(queryText);
+  const qCompact = qNorm.replace(/\s+/g, '');
+  const rawTokens = tokenizeNormalizedWords(qNorm);
+  const tokens =
+    rawTokens.length > 1
+      ? rawTokens.filter((t) => t.length >= 2 || /^[a-z0-9]$/.test(t))
+      : rawTokens;
   const digits = cleanBarcodeDigits(queryText);
+  const isBarcodeQuery = digits.length >= 6 && /^\s*[\d\s-]+\s*$/.test(queryText);
 
-  const scored: Array<{ id: string; rank: number }> = [];
+  const primaryScored: Array<{ id: string; rank: number }> = [];
+  const fallbackScored: Array<{ id: string; rank: number }> = [];
 
   for (const item of index) {
     if (categoryFilter && categoryFilter !== 'All' && item.category !== categoryFilter) {
       continue;
     }
-    if (!q) {
-      scored.push({
+
+    const qualityBoost =
+      (item.verificationStatus === 'user_submitted' ? 18 : item.verificationStatus === 'verified' ? 12 : 0) +
+      item.dataQualityScore * 0.1;
+
+    if (!qNorm && !digits) {
+      primaryScored.push({
         id: item.id,
-        rank:
-          item.dataQualityScore +
-          (item.verificationStatus === 'verified' ? 10 : 0) +
-          (item.verificationStatus === 'user_submitted' ? 20 : 0),
+        rank: item.dataQualityScore + qualityBoost,
       });
+      continue;
+    }
+
+    // 1. Exact or prefix barcode lookup
+    if (digits.length >= 4 && (item.barcode === digits || item.barcodeAliases.includes(digits))) {
+      primaryScored.push({ id: item.id, rank: 1000 + qualityBoost });
+      continue;
+    }
+    if (isBarcodeQuery) {
+      if (item.barcode.startsWith(digits)) {
+        primaryScored.push({ id: item.id, rank: 600 + qualityBoost });
+      }
       continue;
     }
 
     let rank = 0;
 
-    if (digits && (item.barcode === digits || item.barcodeAliases.includes(digits))) {
-      rank += 200;
-    }
-    if (item.productNameLower === q) rank += 150;
-    else if (item.productNameLower.startsWith(q)) rank += 100;
-    else if (item.productNameLower.includes(q)) rank += 75;
-
-    if (item.brandLower.includes(q)) rank += 50;
-    if (item.categoryLower.includes(q)) rank += 25;
-    if (item.ingredientsPreviewLower.includes(q)) rank += 15;
-
-    // Multi-word partial match
-    const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
-    if (tokens.length > 1) {
-      const hay = `${item.productNameLower} ${item.brandLower} ${item.categoryLower}`;
-      const hits = tokens.filter((t) => hay.includes(t)).length;
-      if (hits === tokens.length) rank += 65;
-      else if (hits > 0) rank += hits * 15;
+    // 2. Exact & whole-phrase product name matches
+    if (item.nameNorm === qNorm || (qCompact.length >= 3 && item.nameCompact === qCompact)) {
+      rank += 700;
+    } else if (startsWithWholePhrase(item.nameNorm, qNorm)) {
+      rank += 460;
+    } else if (containsWholePhrase(item.nameNorm, qNorm)) {
+      rank += 360;
+    } else if (qCompact.length >= 4 && item.nameCompact.includes(qCompact)) {
+      rank += 300;
     }
 
-    if (rank > 0) {
-      scored.push({ id: item.id, rank: rank + item.dataQualityScore * 0.05 });
+    // Combined brand + product phrase (e.g., "Britannia Good Day", "Amul Taaza")
+    const brandPlusName = item.brandNorm ? `${item.brandNorm} ${item.nameNorm}` : item.nameNorm;
+    if (tokens.length >= 2 && containsWholePhrase(brandPlusName, qNorm)) {
+      rank += 260;
+    }
+
+    // 3. Word-level token evaluation strictly on Product Name & Brand (never category substring pollution)
+    let matchedTokens = 0;
+    let exactWordNameHits = 0;
+    let nameScore = 0;
+    let brandScore = 0;
+
+    for (const tok of tokens) {
+      const inName = scoreTokenAgainstWordSet(tok, item.nameWords, item.nameWordList);
+      const isUnknownBrand = !item.brandNorm || item.brandNorm === 'unknown brand';
+      const inBrand = isUnknownBrand ? 0 : scoreTokenAgainstWordSet(tok, item.brandWords, item.brandWordList);
+
+      if (inName === 2) {
+        exactWordNameHits++;
+        nameScore += 65;
+      } else if (inName === 1) {
+        nameScore += 28;
+      }
+
+      if (inBrand === 2) {
+        brandScore += 42;
+      } else if (inBrand === 1) {
+        brandScore += 18;
+      }
+
+      if (inName > 0 || inBrand > 0) {
+        matchedTokens++;
+      }
+    }
+
+    if (tokens.length >= 2) {
+      if (matchedTokens === tokens.length) {
+        // Strict all-token gate
+        rank += 260 + nameScore + brandScore;
+        if (exactWordNameHits === tokens.length) rank += 80;
+
+        // Reward matching word order in productName
+        let lastIdx = -1;
+        let inOrder = true;
+        for (const tok of tokens) {
+          const stem = stemSearchToken(tok);
+          const pos = item.nameWordList.findIndex((w, i) => i > lastIdx && (w === tok || w === stem || (tok.length >= 3 && w.startsWith(tok))));
+          if (pos === -1) {
+            inOrder = false;
+            break;
+          }
+          lastIdx = pos;
+        }
+        if (inOrder && exactWordNameHits >= 1) rank += 50;
+
+        // Slight tie-breaker bonus if user query word also matches category (after name/brand already matched)
+        if (tokens.some((t) => t.length >= 3 && containsWholePhrase(item.categoryNorm, t))) {
+          rank += 8;
+        }
+
+        // Concise titles rank above overly wordy noisy entries for identical hits
+        const lengthBonus = Math.max(0, 20 - item.nameWordList.length * 1.5);
+        primaryScored.push({ id: item.id, rank: rank + lengthBonus + qualityBoost });
+      } else if (matchedTokens >= Math.ceil(tokens.length * 0.5) && (nameScore > 0 || rank > 0)) {
+        // Partial fallback ONLY if primary hits are scarce
+        const partialRank = rank + nameScore * 0.6 + brandScore * 0.4 + matchedTokens * 20;
+        fallbackScored.push({ id: item.id, rank: partialRank + qualityBoost });
+      }
+    } else if (tokens.length === 1) {
+      const tok = tokens[0];
+      if (matchedTokens === 1) {
+        rank += nameScore * 2.2 + brandScore * 1.8;
+        // Compound suffix match only when exact word or prefix didn't miss
+        const lengthBonus = Math.max(0, 18 - item.nameWordList.length * 1.5);
+        primaryScored.push({ id: item.id, rank: rank + lengthBonus + qualityBoost });
+      } else if (tok.length >= 4) {
+        // Check compound word endings (e.g. "oatmilk" / "buttermilk" for "milk") or category/ingredients ONLY into fallback
+        const compoundNameHit = item.nameWordList.some((w) => w.endsWith(tok));
+        const categoryHit = containsWholePhrase(item.categoryNorm, tok);
+        const ingHit = containsWholePhrase(item.ingredientsPreviewLower, tok);
+        if (compoundNameHit) {
+          fallbackScored.push({ id: item.id, rank: 70 + qualityBoost });
+        } else if (categoryHit) {
+          fallbackScored.push({ id: item.id, rank: 40 + qualityBoost });
+        } else if (ingHit) {
+          fallbackScored.push({ id: item.id, rank: 15 + qualityBoost });
+        }
+      }
     }
   }
 
-  scored.sort((a, b) => b.rank - a.rank);
-  const topIds = scored.slice(0, limit).map((s) => s.id);
+  primaryScored.sort((a, b) => b.rank - a.rank);
+
+  let selected = primaryScored;
+  // Never dilute exact all-token matches with partial-word fallback hits
+  if (selected.length === 0 && fallbackScored.length > 0) {
+    fallbackScored.sort((a, b) => b.rank - a.rank);
+    selected = fallbackScored.slice(0, limit);
+  }
+
+  const topIds = selected.slice(0, limit).map((s) => s.id);
   return getProductsByIds(topIds);
 }
 
@@ -449,17 +659,20 @@ export async function matchCatalogProductsByVisualAndText(
     let brandHit = false;
     let exactWordInName = false;
 
-    for (const tok of cleanTokens) {
+    for (const rawTok of cleanTokens) {
+      const tok = normalizeSearchText(rawTok);
+      if (!tok || tok.length < 3) continue;
       if (
-        item.brandLower.length >= 3 &&
-        item.brandLower !== 'unknown brand' &&
-        (item.brandLower === tok || item.brandLower.includes(tok) || tok.includes(item.brandLower))
+        item.brandNorm.length >= 3 &&
+        item.brandNorm !== 'unknown brand' &&
+        (item.brandWords.has(tok) || item.brandWords.has(stemSearchToken(tok)))
       ) {
         brandHit = true;
       }
-      if (item.productNameLower.includes(tok)) {
+      const nameHit = scoreTokenAgainstWordSet(tok, item.nameWords, item.nameWordList);
+      if (nameHit > 0) {
         tokenHits++;
-        const firstWord = item.productNameLower.split(/\s+/)[0];
+        const firstWord = item.nameWordList[0];
         if (firstWord === tok && tok.length >= 4) {
           exactWordInName = true;
         }

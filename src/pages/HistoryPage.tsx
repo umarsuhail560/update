@@ -117,22 +117,23 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onSelectScan, initialF
             <div className="relative w-full md:max-w-sm">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                type="text"
+                type="search"
+                enterKeyHint="search"
                 placeholder={t.searchHistoryPlaceholder}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-11 pl-10 pr-3.5 bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                className="w-full h-11 pl-10 pr-3.5 bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl text-[15px] sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none text-xs">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none text-xs -mx-4 px-4 sm:mx-0 sm:px-0">
             {(['all', 'favorites', 'healthy', 'unhealthy'] as const).map((mode) => (
               <button
                 key={mode}
                 type="button"
                 onClick={() => setFilterMode(mode)}
-                className={`px-3.5 py-2 rounded-xl font-semibold transition-colors flex-shrink-0 ${
+                className={`min-h-[38px] px-3.5 py-2 rounded-xl font-semibold transition-colors flex-shrink-0 ${
                   filterMode === mode
                     ? 'bg-emerald-600 text-white shadow-sm'
                     : 'bg-slate-100 dark:bg-[#111827] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -146,7 +147,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onSelectScan, initialF
               value={sortMode}
               onChange={(e: any) => setSortMode(e.target.value)}
               aria-label="Sort scans"
-              className="ml-auto h-9 bg-slate-100 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-xl px-3 focus:outline-none"
+              className="ml-auto min-h-[38px] bg-slate-100 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-xl px-3 focus:outline-none flex-shrink-0"
             >
               <option value="newest">{t.sortNewest}</option>
               <option value="oldest">{t.sortOldest}</option>
@@ -217,7 +218,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onSelectScan, initialF
                       type="button"
                       aria-label={scan.isFavorite ? 'Remove favorite' : 'Favorite'}
                       onClick={(e) => handleFavoriteToggle(e, scan)}
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors ${
                         scan.isFavorite
                           ? 'text-rose-500'
                           : 'text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -233,7 +234,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onSelectScan, initialF
                         e.stopPropagation();
                         if (scan.id) setConfirmDeleteId(scan.id);
                       }}
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                      className="w-11 h-11 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -248,22 +249,23 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onSelectScan, initialF
       </div>
 
       {confirmDeleteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-slate-950/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-xs bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t.deleteConfirmTitle}</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400">{t.deleteConfirmMsg}</p>
-            <div className="flex justify-end gap-2">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 dark:bg-slate-950/80 sm:p-4 backdrop-blur-sm">
+          <div className="w-full sm:max-w-xs bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl p-5 pb-safe space-y-4 shadow-2xl">
+            <div className="sm:hidden w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1" />
+            <h3 className="text-base font-bold font-['Outfit'] text-slate-900 dark:text-white">{t.deleteConfirmTitle}</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{t.deleteConfirmMsg}</p>
+            <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmDeleteId(null)}
-                className="h-9 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold"
+                className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold"
               >
                 {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={confirmDelete}
-                className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
               >
                 {t.deleteBtn}
               </button>

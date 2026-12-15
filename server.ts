@@ -411,6 +411,18 @@ app.post('/api/auth/register', (req, res) => {
     };
 
     store.users[cleanEmail] = newUser;
+    store.userRegistry[uid] = {
+      uid,
+      displayName: newUser.displayName,
+      email: newUser.email,
+      photoURL: null,
+      provider: 'email',
+      totalScans: 0,
+      healthyScansCount: 0,
+      unhealthyScansCount: 0,
+      createdAt: newUser.createdAt,
+      lastActiveAt: newUser.createdAt,
+    };
     if (!store.scans[uid]) store.scans[uid] = [];
     writeStore(store);
 
@@ -561,7 +573,10 @@ app.post('/api/user-data/:uid/scans', (req, res) => {
     createdAt: scan.createdAt || new Date().toISOString(),
   };
   if (!memoryStore.scans[uid]) memoryStore.scans[uid] = [];
-  memoryStore.scans[uid] = [newScan, ...memoryStore.scans[uid]];
+  memoryStore.scans[uid] = [
+    newScan,
+    ...memoryStore.scans[uid].filter((s) => s.id !== newScan.id),
+  ];
   writeStore(memoryStore);
   return res.json({ scan: newScan });
 });

@@ -100,14 +100,17 @@ export function analyzeIngredientsAndAllergens(
   // 3. Personal Allergy Matching
   const personalAllergyAlerts: PersonalAllergyAlert[] = [];
   for (const pref of userAllergies) {
-    const inConfirmed = confirmedAllergens.some((a) => a.toLowerCase() === pref.toLowerCase());
+    const prefLower = pref.trim().toLowerCase();
+    const matchedConfirmed = confirmedAllergens.find(
+      (a) => a.toLowerCase() === prefLower || (prefLower.length >= 3 && a.toLowerCase().includes(prefLower))
+    );
     const regex = ALLERGY_PATTERNS[pref] || new RegExp(`\\b${pref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
     const textMatch = fullText.match(regex);
 
-    if (inConfirmed) {
+    if (matchedConfirmed) {
       personalAllergyAlerts.push({
         allergen: pref,
-        matchedIn: pref,
+        matchedIn: matchedConfirmed,
         source: 'confirmed_allergen',
       });
     } else if (textMatch) {

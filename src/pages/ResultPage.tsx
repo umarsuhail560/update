@@ -4,11 +4,12 @@ import { FoodScan } from '../types';
 import { HealthScoreGauge } from '../components/HealthScoreGauge';
 import { NutritionPieChart } from '../components/NutritionPieChart';
 import { SuitabilityGrid } from '../components/SuitabilityGrid';
-import { toggleFavoriteScan, askProductQuestionWithAI } from '../services/scanService';
+import { toggleFavoriteScan, askProductQuestionWithAI, saveScanToFirestore } from '../services/scanService';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { AI_VOICES, useSpeech } from '../context/SpeechContext';
 import { buildDailyReferences, evaluateDietaryMatches } from '../utils/nutritionUtils';
+import { getStoredDietaryPreferences } from '../utils/userPreferences';
 import {
   Heart,
   Share2,
@@ -37,9 +38,10 @@ import {
 interface ResultPageProps {
   scan: FoodScan | null;
   onBack: () => void;
+  onScanUpdated?: (scan: FoodScan) => void;
 }
 
-export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
+export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpdated }) => {
   const navigate = useNavigate();
   const { userProfile } = useAuth();
   const { t, language } = useTheme();
@@ -67,7 +69,11 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
   const [askingAI, setAskingAI] = useState<boolean>(false);
   const [qaError, setQaError] = useState<string | null>(null);
 
-  const [dietaryPrefs, setDietaryPrefs] = useState<string[]>([]);
+  const [dietaryPrefs, setDietaryPrefs] = useState<string[]>(() =>
+    userProfile?.dietaryPreferences?.length
+      ? userProfile.dietaryPreferences
+      : getStoredDietaryPreferences()
+  );
 
   useEffect(() => {
     setIsFavorite(scan?.isFavorite || false);
@@ -75,13 +81,12 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
     setQaList([]);
     setQaError(null);
     stop();
-    try {
-      const saved = localStorage.getItem('nutriscan_dietary');
-      setDietaryPrefs(saved ? JSON.parse(saved) : []);
-    } catch {
-      setDietaryPrefs([]);
-    }
-  }, [scan]);
+    setDietaryPrefs(
+      userProfile?.dietaryPreferences?.length
+        ? userProfile.dietaryPreferences
+        : getStoredDietaryPreferences()
+    );
+  }, [scan, userProfile?.dietaryPreferences]);
 
   useEffect(() => {
     return () => {
@@ -102,7 +107,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
         <button
           type="button"
           onClick={() => navigate('/scan')}
-          className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors"
+          className="min-h-[44px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors"
         >
           {t.scanProductNow}
         </button>
@@ -151,8 +156,17 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
   const handleFavoriteToggle = async () => {
     const nextState = !isFavorite;
     setIsFavorite(nextState);
+    const uid = userProfile?.uid || 'guest';
     if (scan.id) {
-      await toggleFavoriteScan(scan.id, nextState, userProfile?.uid || 'guest');
+      await toggleFavoriteScan(scan.id, nextState, uid);
+      onScanUpdated?.({ ...scan, isFavorite: nextState });
+    } else {
+      const { id: _ignoreId, ...rest } = scan;
+      const saved = await saveScanToFirestore(
+        { ...rest, userId: uid, isFavorite: nextState },
+        uid
+      );
+      onScanUpdated?.(saved);
     }
   };
 
@@ -197,34 +211,41 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
       ? 'Online Fallback'
       : 'Offline Food Database';
 
+  const additiveRows = [
+    { label: t.allergenLabel, items: allergens, tone: 'text-purple-700 dark:text-purple-300' },
+    { label: t.additiveLabel, items: additives, tone: 'text-amber-700 dark:text-amber-300' },
+    { label: t.colorLabel, items: artificialColors, tone: 'text-rose-700 dark:text-rose-300' },
+    { label: t.sweetenerLabel, items: artificialSweeteners, tone: 'text-orange-700 dark:text-orange-300' },
+  ].filter((row) => row.items.length > 0);
+
   return (
     <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 pb-28 md:pb-12 transition-colors">
-      {/* Contextual Sub-Bar (non-stacking) */}
+      {/* Contextual Mobile-Friendly Sub-Bar */}
       <div className="bg-white dark:bg-[#0D1320] border-b border-slate-200/80 dark:border-slate-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => {
               stop();
               onBack();
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 -ml-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors min-h-[40px]"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 -ml-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors min-h-[44px] flex-shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back</span>
           </button>
 
-          <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate max-w-[50%]">
+          <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate min-w-0 flex-1 text-center">
             {scan.productName}
           </span>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 flex-shrink-0">
             <button
               type="button"
               onClick={() => navigate('/compare', { state: { productA: scan } })}
               aria-label={t.compareThisProduct}
               title={t.compareThisProduct}
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors"
+              className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors"
             >
               <Scale className="w-4 h-4" />
             </button>
@@ -232,7 +253,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
               type="button"
               onClick={handleFavoriteToggle}
               aria-label={t.favorites}
-              className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
+              className={`w-11 h-11 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-colors ${
                 isFavorite
                   ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-600'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-500'
@@ -244,7 +265,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
               type="button"
               onClick={handleShare}
               aria-label="Share analysis"
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors"
+              className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors"
             >
               <Share2 className="w-4 h-4" />
             </button>
@@ -258,35 +279,35 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
           {/* Left Sticky Summary Column */}
           <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-20">
             {/* Product Identity Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-start gap-4">
+            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-start gap-3.5 sm:gap-4">
               {scan.imageUrl && !imgFailed ? (
                 <img
                   src={scan.imageUrl}
                   alt={scan.productName}
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
-                  className="w-20 h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 flex-shrink-0"
+                  className="w-18 h-18 sm:w-20 sm:h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 flex-shrink-0"
                 />
               ) : (
-                <div className="w-20 h-20 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center flex-shrink-0 border border-emerald-200/60 dark:border-emerald-500/20">
-                  <Package className="w-9 h-9" />
+                <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center flex-shrink-0 border border-emerald-200/60 dark:border-emerald-500/20">
+                  <Package className="w-8 h-8 sm:w-9 sm:h-9" />
                 </div>
               )}
 
-              <div className="space-y-1 min-w-0">
+              <div className="space-y-1 min-w-0 flex-1">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
                   {scan.brand || t.foodItem}
                   {scan.category ? ` · ${scan.category}` : ''}
                 </p>
-                <h1 className="text-lg font-extrabold text-slate-900 dark:text-white font-['Outfit'] leading-snug">
+                <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white font-['Outfit'] leading-snug break-words">
                   {scan.productName}
                 </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums break-words">
                   {t.serving}: {scan.servingSize || '100g'}
                   {scan.barcode ? ` · ${scan.barcode}` : ''}
                 </p>
@@ -329,7 +350,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                 score={scan.healthScore}
                 grade={scan.grade}
                 riskLevel={scan.riskLevel}
-                size={176}
+                size={168}
               />
 
               <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed text-center w-full">
@@ -342,7 +363,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
               <button
                 type="button"
                 onClick={handleReadToggle}
-                className={`flex-1 h-11 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-colors ${
+                className={`flex-1 min-h-[44px] px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-colors ${
                   isSpeaking || isLoadingAudio
                     ? 'bg-rose-600 hover:bg-rose-700 text-white'
                     : 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -369,7 +390,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
               <button
                 type="button"
                 onClick={() => setShowVoiceModal(true)}
-                className="h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs flex items-center gap-1.5 transition-colors flex-shrink-0"
+                className="min-h-[44px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs flex items-center gap-1.5 transition-colors flex-shrink-0"
               >
                 <Mic className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>{t.changeVoice}</span>
@@ -435,7 +456,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
 
             {/* Nutrition Facts & Daily Guideline Card */}
             <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
                   {t.nutritionFacts}
                 </h3>
@@ -471,7 +492,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5 pt-1 border-t border-slate-100 dark:border-slate-800/80 text-xs">
+              <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs">
                 <div>
                   <span className="text-[11px] text-slate-500 block">{t.salt}</span>
                   <span className="font-bold tabular-nums text-slate-900 dark:text-white">{scan.salt}</span>
@@ -580,7 +601,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                 <button
                   type="button"
                   onClick={() => navigate('/settings')}
-                  className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline min-h-[32px]"
                 >
                   {t.configurePrefs}
                 </button>
@@ -617,12 +638,12 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
               )}
             </div>
 
-            {/* Expandable Ingredients & Additive Analysis */}
+            {/* Expandable Ingredients & Structured Additive/Allergen Summary */}
             <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
               <button
                 type="button"
                 onClick={() => setExpandIngredients(!expandIngredients)}
-                className="w-full flex items-center justify-between text-left min-h-[36px]"
+                className="w-full flex items-center justify-between text-left min-h-[44px]"
               >
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
                   {t.ingredientsAdditiveAnalysis}
@@ -634,42 +655,15 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                 )}
               </button>
 
-              {(additives.length > 0 ||
-                artificialColors.length > 0 ||
-                artificialSweeteners.length > 0 ||
-                allergens.length > 0) && (
-                <div className="flex flex-wrap gap-1.5">
-                  {additives.map((add, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-medium"
-                    >
-                      {t.additiveLabel}: {add}
-                    </span>
-                  ))}
-                  {artificialColors.map((col, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300 text-[11px] font-medium"
-                    >
-                      {t.colorLabel}: {col}
-                    </span>
-                  ))}
-                  {artificialSweeteners.map((sw, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2 py-0.5 rounded-md bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300 text-[11px] font-medium"
-                    >
-                      {t.sweetenerLabel}: {sw}
-                    </span>
-                  ))}
-                  {allergens.map((alg, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300 text-[11px] font-medium"
-                    >
-                      {t.allergenLabel}: {alg}
-                    </span>
+              {additiveRows.length > 0 && (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl bg-slate-50 dark:bg-[#0D1320] px-3.5 text-xs">
+                  {additiveRows.map((row) => (
+                    <div key={row.label} className="py-2.5 flex items-start justify-between gap-3">
+                      <span className={`font-bold flex-shrink-0 ${row.tone}`}>{row.label}</span>
+                      <span className="text-slate-700 dark:text-slate-300 text-right break-words">
+                        {row.items.join(' · ')}
+                      </span>
+                    </div>
                   ))}
                 </div>
               )}
@@ -680,7 +674,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                     <p className="font-semibold text-slate-800 dark:text-slate-200 mb-1">
                       {t.fullIngredientsList}
                     </p>
-                    <p className="leading-relaxed bg-slate-50 dark:bg-[#0D1320] p-3 rounded-xl font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                    <p className="leading-relaxed bg-slate-50 dark:bg-[#0D1320] p-3 rounded-xl font-mono text-[11px] text-slate-600 dark:text-slate-400 break-words">
                       {ingredients.length > 0 ? ingredients.join(', ') : t.ingredientsNotParsed}
                     </p>
                   </div>
@@ -812,14 +806,14 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t.askNutritionistDesc}</p>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {[t.quickQKids, t.quickQWeight, t.quickQSwap, t.quickQTime].map((q) => (
                   <button
                     key={q}
                     type="button"
                     disabled={askingAI}
                     onClick={() => void handleAskQuestion(q)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 text-xs font-medium transition-colors"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 text-xs font-medium text-left transition-colors"
                   >
                     {q}
                   </button>
@@ -835,7 +829,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                     if (e.key === 'Enter') void handleAskQuestion();
                   }}
                   placeholder={t.askPlaceholder}
-                  className="flex-1 h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                  className="flex-1 h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 text-[15px] sm:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 min-w-0"
                 />
                 <button
                   type="button"
@@ -867,7 +861,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                             if (isSpeaking) stop();
                             else void speak(item.a, language);
                           }}
-                          className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-emerald-700 flex items-center gap-1 flex-shrink-0"
+                          className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-emerald-700 flex items-center gap-1 flex-shrink-0 min-h-[32px]"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                           <span>{t.listenAnswer}</span>
@@ -904,10 +898,11 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
         </div>
       </div>
 
-      {/* Voice & Speed Modal */}
+      {/* Voice & Speed Bottom Sheet / Modal */}
       {showVoiceModal && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/65 dark:bg-slate-950/85 sm:p-4 backdrop-blur-sm">
-          <div className="w-full sm:max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-5 text-slate-900 dark:text-white space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+          <div className="w-full sm:max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl p-5 pb-safe text-slate-900 dark:text-white space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div className="sm:hidden w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-1" />
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-bold font-['Outfit'] flex items-center gap-2">
@@ -919,7 +914,8 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
               <button
                 type="button"
                 onClick={() => setShowVoiceModal(false)}
-                className="w-9 h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center"
+                aria-label="Close voice settings"
+                className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -935,7 +931,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                     key={opt.value}
                     type="button"
                     onClick={() => setSpeechRate(opt.value)}
-                    className={`h-10 rounded-xl text-xs font-bold border transition-colors ${
+                    className={`min-h-[42px] rounded-xl text-xs font-bold border transition-colors ${
                       speechRate === opt.value
                         ? 'bg-emerald-600 text-white border-emerald-600'
                         : 'bg-slate-50 dark:bg-[#0D1320] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
@@ -959,7 +955,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                       key={v.id}
                       type="button"
                       onClick={() => setSelectedVoiceId(v.id)}
-                      className={`w-full p-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between transition-colors ${
+                      className={`w-full min-h-[44px] p-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between transition-colors ${
                         selected
                           ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
                           : 'bg-slate-50 dark:bg-[#0D1320] border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
@@ -991,7 +987,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                         key={dv.voiceURI}
                         type="button"
                         onClick={() => setSelectedVoiceId(id)}
-                        className={`w-full p-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between transition-colors ${
+                        className={`w-full min-h-[44px] p-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between transition-colors ${
                           selected
                             ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
                             : 'bg-slate-50 dark:bg-[#0D1320] border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
@@ -1018,7 +1014,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
                     void speak(t.sampleTestSentence, language);
                   }
                 }}
-                className="flex-1 h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5"
+                className="flex-1 min-h-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5"
               >
                 {isSpeaking || isLoadingAudio ? (
                   <>
@@ -1035,7 +1031,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack }) => {
               <button
                 type="button"
                 onClick={() => setShowVoiceModal(false)}
-                className="flex-1 h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                className="flex-1 min-h-[44px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
               >
                 {t.gotIt}
               </button>

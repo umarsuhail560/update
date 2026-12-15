@@ -86,7 +86,10 @@ export function buildOfflineScanFromProduct(
 
   for (const item of ingredientReport.analyzedIngredients) {
     if (!item.isAdditive) continue;
-    const label = item.eNumber ? `${item.name} (${item.eNumber})` : item.name;
+    const label =
+      item.eNumber && !item.name.toUpperCase().includes(item.eNumber.toUpperCase())
+        ? `${item.name} (${item.eNumber})`
+        : item.name;
     if (/color/i.test(item.role)) artificialColors.push(label);
     else if (/preservative/i.test(item.role)) preservatives.push(label);
     else if (/sweetener/i.test(item.role)) artificialSweeteners.push(label);

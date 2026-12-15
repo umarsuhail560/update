@@ -78,7 +78,7 @@ define(['./workbox-b1bafff1'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "/index.html",
-    "revision": "0.7982aprvqc"
+    "revision": "0.404vbjg1oto"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
@@ -115,7 +115,7 @@ define(['./workbox-b1bafff1'], (function (workbox) { 'use strict';
   workbox.registerRoute(/\/data\/.*\.json$/i, new workbox.StaleWhileRevalidate({
     "cacheName": "food-catalog-cache",
     plugins: [new workbox.ExpirationPlugin({
-      maxEntries: 20,
+      maxEntries: 30,
       maxAgeSeconds: 2592000
     }), new workbox.CacheableResponsePlugin({
       statuses: [0, 200]

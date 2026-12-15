@@ -105,23 +105,26 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/65 dark:bg-slate-950/85 backdrop-blur-sm sm:p-4">
-      <div className="w-full sm:max-w-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-2xl text-slate-900 dark:text-slate-100 flex flex-col max-h-[92vh]">
+      <div className="w-full sm:max-w-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-2xl text-slate-900 dark:text-slate-100 flex flex-col max-h-[92vh] pb-safe">
+        <div className="sm:hidden pt-2.5 flex justify-center">
+          <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+        </div>
         {/* Header */}
         <div className="px-4 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-600/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
               <Barcode className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold font-['Outfit']">{t.scanProductBarcode}</h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">{t.pointCameraBarcode}</p>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold font-['Outfit'] truncate">{t.scanProductBarcode}</h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{t.pointCameraBarcode}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close scanner"
-            className="w-9 h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center"
+            className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center flex-shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -160,7 +163,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                     setManualCode(e.target.value);
                     setErrorMsg(null);
                   }}
-                  className="flex-1 h-11 bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 font-mono"
+                  className="flex-1 h-11 bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 text-[15px] sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 font-mono"
                 />
                 <button
                   type="submit"
@@ -184,7 +187,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                     key={sample.code}
                     type="button"
                     onClick={() => onScanRef.current(sample.code)}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300 text-[11px] font-semibold text-slate-700 dark:text-slate-300 transition-colors"
+                    className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300 text-[11px] font-semibold text-slate-700 dark:text-slate-300 transition-colors"
                   >
                     {sample.label}
                   </button>

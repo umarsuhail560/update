@@ -286,7 +286,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             </p>
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-[#111827] p-1 border border-slate-200/80 dark:border-slate-800 self-start sm:self-auto">
+          <div className="grid grid-cols-3 sm:inline-flex rounded-xl bg-slate-100 dark:bg-[#111827] p-1 border border-slate-200/80 dark:border-slate-800 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => {
@@ -294,7 +294,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                 setSelectedImage(null);
                 setMlOutcome(null);
               }}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors min-h-[36px] ${
+              className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition-colors ${
                 mode === 'photo'
                   ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -309,7 +309,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                 setSelectedImage(null);
                 setMlOutcome(null);
               }}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors min-h-[36px] ${
+              className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition-colors ${
                 mode === 'upload'
                   ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -320,7 +320,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             <button
               type="button"
               onClick={onOpenBarcodeScanner}
-              className="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5 min-h-[36px]"
+              className="min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors flex items-center justify-center gap-1.5"
             >
               <Barcode className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{t.barcode}</span>
@@ -445,7 +445,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     placeholder={t.optionalNotePlaceholder}
                     value={userPrompt}
                     onChange={(e) => setUserPrompt(e.target.value)}
-                    className="w-full h-11 px-3.5 bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full h-11 px-3.5 bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 rounded-xl text-[15px] sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 

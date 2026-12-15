@@ -14,7 +14,7 @@ export default defineConfig(() => {
         manifest: false,
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json,wasm,gz}'],
-          globIgnores: ['**/products-catalog.json'],
+          globIgnores: ['**/products-catalog.json', '**/data/shards/*.json'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
@@ -51,7 +51,7 @@ export default defineConfig(() => {
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'food-catalog-cache',
-                expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 30 },
                 cacheableResponse: { statuses: [0, 200] },
               },
             },

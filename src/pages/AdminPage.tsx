@@ -132,10 +132,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
 
   if (!authorized) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
-        <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl">
+      <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
           <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+            <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
@@ -153,13 +153,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
                 placeholder={t.adminPasscodePlaceholder}
                 value={passcodeInput}
                 onChange={(e) => setPasscodeInput(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 text-sm font-mono tracking-widest focus:outline-none focus:border-emerald-500"
               />
             </div>
             <button
               type="submit"
               disabled={!passcodeInput.trim() || verifying}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white text-xs font-bold flex items-center justify-center gap-2"
+              className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
             >
               {verifying && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{t.adminUnlockBtn}</span>
@@ -171,25 +171,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-28 md:pb-12 transition-colors">
-      {/* Admin Welcome Banner */}
-      <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white py-6 md:py-8 shadow-lg">
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 pb-28 md:pb-12 transition-colors">
+      {/* Clean Editorial Admin Header */}
+      <div className="bg-white dark:bg-[#0D1320] border-b border-slate-200/80 dark:border-slate-800/80 py-5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-100 flex items-center gap-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4" /> NutriScan AI Admin
             </span>
-            <h1 className="text-2xl sm:text-3xl font-black font-['Outfit'] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-extrabold font-['Outfit'] tracking-tight text-slate-900 dark:text-white">
               {t.adminWelcomeBanner}
             </h1>
-            <p className="text-xs sm:text-sm text-emerald-50/90">{t.adminWelcomeSubtitle}</p>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">{t.adminWelcomeSubtitle}</p>
           </div>
 
           <div className="flex items-center gap-2.5 flex-shrink-0">
             <button
               type="button"
               onClick={() => void loadOverview()}
-              className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-sm transition-colors"
+              className="h-10 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>{t.loading.replace('...', '')}</span>
@@ -197,7 +197,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
             <button
               type="button"
               onClick={handleLogoutAdmin}
-              className="px-3.5 py-2 rounded-xl bg-slate-950/35 hover:bg-slate-950/55 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="h-10 px-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1.5 transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>{t.adminSignOut}</span>
@@ -215,42 +215,42 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Summary KPI Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>{t.adminTotalAccounts}</span>
               <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <p className="text-2xl font-black font-['Outfit'] tabular-nums text-slate-900 dark:text-white mt-1.5">
+            <p className="text-2xl font-extrabold font-['Outfit'] tabular-nums text-slate-900 dark:text-white mt-1.5">
               {stats.totalAccounts}
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>{t.adminTotalFeedback}</span>
               <MessageSquare className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
             </div>
-            <p className="text-2xl font-black font-['Outfit'] tabular-nums text-slate-900 dark:text-white mt-1.5">
+            <p className="text-2xl font-extrabold font-['Outfit'] tabular-nums text-slate-900 dark:text-white mt-1.5">
               {stats.totalFeedback}
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>{t.adminPendingReplies}</span>
               <Clock className="w-4 h-4 text-amber-500" />
             </div>
-            <p className="text-2xl font-black font-['Outfit'] tabular-nums text-amber-600 dark:text-amber-400 mt-1.5">
+            <p className="text-2xl font-extrabold font-['Outfit'] tabular-nums text-amber-600 dark:text-amber-400 mt-1.5">
               {stats.pendingFeedback}
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>{t.totalScans}</span>
               <Scan className="w-4 h-4 text-teal-600 dark:text-teal-400" />
             </div>
-            <p className="text-2xl font-black font-['Outfit'] tabular-nums text-emerald-600 dark:text-emerald-400 mt-1.5">
+            <p className="text-2xl font-extrabold font-['Outfit'] tabular-nums text-emerald-600 dark:text-emerald-400 mt-1.5">
               {stats.totalScansStored}
             </p>
           </div>

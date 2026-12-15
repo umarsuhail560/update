@@ -17,17 +17,19 @@ export const PWAInstallModal: React.FC = () => {
   const standaloneUrl = typeof window !== 'undefined' ? window.location.href : '/';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-slate-950/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-sm bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 text-slate-900 dark:text-white space-y-4 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold font-['Outfit'] flex items-center gap-2">
-            <Smartphone className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-            <span>{t.installGuideTitle}</span>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 dark:bg-slate-950/80 sm:p-4 backdrop-blur-sm">
+      <div className="w-full sm:max-w-sm bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl p-5 pb-safe text-slate-900 dark:text-white space-y-4 shadow-2xl">
+        <div className="sm:hidden w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1" />
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-bold font-['Outfit'] flex items-center gap-2 min-w-0">
+            <Smartphone className="w-5 h-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+            <span className="truncate">{t.installGuideTitle}</span>
           </h3>
           <button
             type="button"
+            aria-label="Close install guide"
             onClick={() => setShowInstallModal(false)}
-            className="w-8 h-8 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center"
+            className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center flex-shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -88,7 +90,7 @@ export const PWAInstallModal: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowInstallModal(false)}
-          className="w-full h-10 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs rounded-xl transition-colors"
+          className="w-full min-h-[44px] bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs rounded-xl transition-colors"
         >
           {t.gotIt}
         </button>
