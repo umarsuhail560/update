@@ -6,6 +6,7 @@ export type FoodCategory =
   | 'Biscuits & Cookies'
   | 'Chips & Snacks'
   | 'Chocolates & Confectionery'
+  | 'Ice Cream & Frozen Desserts'
   | 'Milk & Dairy'
   | 'Juices & Beverages'
   | 'Noodles & Pasta'

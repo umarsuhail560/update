@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getFirestore, initializeFirestore, persistentLocalCache } from 'firebase/firestore';
 import config from '../../firebase-applet-config.json';
 
 const firebaseConfig = {
@@ -13,12 +13,14 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const initialized = getApps().length > 0;
+const app = initialized ? getApp() : initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
-export const db = config.firestoreDatabaseId
-  ? getFirestore(app, config.firestoreDatabaseId)
-  : getFirestore(app);
+export const db = initialized ? getFirestore(app, config.firestoreDatabaseId || '(default)') : initializeFirestore(app, {
+  localCache: persistentLocalCache(),
+  ignoreUndefinedProperties: true,
+}, config.firestoreDatabaseId || '(default)');
 export const googleProvider = new GoogleAuthProvider();
 
 export enum OperationType {
@@ -67,18 +69,3 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
-// Test connectivity only when authenticated against user's own doc so we never trigger unauthenticated permission-denied console errors
-let connectionTested = false;
-onAuthStateChanged(auth, async (user) => {
-  if (user && !connectionTested) {
-    connectionTested = true;
-    try {
-      await getDocFromServer(doc(db, 'users', user.uid));
-    } catch (error) {
-      if (error instanceof Error && error.message.includes('the client is offline')) {
-        console.warn('Firebase Firestore client appears offline.');
-      }
-    }
-  }
-});

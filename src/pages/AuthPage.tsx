@@ -1,3 +1,4 @@
+import {Capacitor} from '@capacitor/core';
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -32,7 +33,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [displayName, setDisplayName] = useState('');
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [visible, setVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -48,7 +49,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       return 'Please enter a valid email address.';
     }
     if (code === 'auth/weak-password') {
-      return 'Password is too weak. Please use at least 6 characters.';
+      return 'Password is too weak. Please use at least 8 characters.';
     }
     if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
       return 'Invalid email or password. Please check your credentials and try again.';
@@ -82,6 +83,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           throw new Error(t.passwordsDoNotMatch);
         }
         await registerWithEmail(email, password, displayName);
+        setTab('login');
+        setPassword('');
+        setConfirmPassword('');
+        setSuccessMsg('Open the verification link in your email, then sign in.');
+        return;
       }
       if (onSuccess) onSuccess();
       if (onClose) onClose();
@@ -111,12 +117,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setError(null);
     if (!forgotEmail) return;
     try {
-      const outcome = await resetPassword(forgotEmail, forgotNewPassword || undefined);
-      setSuccessMsg(outcome === 'email_sent' ? t.resetEmailSent : t.passwordUpdated);
+      await resetPassword(forgotEmail);
+      setSuccessMsg('If this email is registered, check your inbox for a password reset link.');
       setShowForgotModal(false);
-      setForgotNewPassword('');
     } catch (err: any) {
-      setError(err.message || 'Failed to reset password');
+      setError(formatAuthError(err)); setShowForgotModal(false);
     }
   };
 
@@ -235,7 +240,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   type="email"
                   required
                   placeholder={t.emailPlaceholder}
-                  value={email}
+                  autoComplete="email" value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full h-11 pl-10 pr-3.5 bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 rounded-xl text-[15px] sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 />
@@ -261,10 +266,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={visible ? "text" : "password"}
                   required
-                  minLength={6}
+                  minLength={tab === 'register' ? 8 : 6}
                   placeholder="••••••••"
+                  autoComplete={tab==='login'?'current-password':'new-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full h-11 pl-10 pr-3.5 bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 rounded-xl text-[15px] sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
@@ -280,11 +286,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={visible ? "text" : "password"}
                     required
-                    minLength={6}
+                    minLength={tab === 'register' ? 8 : 6}
                     placeholder="••••••••"
-                    value={confirmPassword}
+                    autoComplete="new-password" value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     className="w-full h-11 pl-10 pr-3.5 bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 rounded-xl text-[15px] sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                   />
@@ -292,6 +298,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </div>
             )}
 
+            <button type="button" className="text-sm font-semibold text-emerald-600 min-h-11" aria-pressed={visible} onClick={()=>setVisible(!visible)}>{visible?'Hide':'Show'} password</button>
             <button
               type="submit"
               disabled={submitting}
@@ -317,7 +324,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             </div>
           </div>
 
-          <button
+          {!Capacitor.isNativePlatform() && (<button
             type="button"
             onClick={handleGoogleSignIn}
             disabled={submitting}
@@ -342,7 +349,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               />
             </svg>
             <span>{t.googleAccount}</span>
-          </button>
+          </button>)}
 
           <button
             type="button"
@@ -364,7 +371,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <div className="w-full sm:max-w-sm bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl p-5 pb-safe text-slate-900 dark:text-white space-y-4 shadow-2xl">
             <div className="sm:hidden w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1" />
             <h3 className="text-base font-bold font-['Outfit']">{t.resetPassword}</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{t.resetLocalDesc}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Enter your account email to receive a secure reset link.</p>
             <form onSubmit={handleForgotSubmit} className="space-y-3">
               <input
                 type="email"
@@ -372,15 +379,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 placeholder={t.emailPlaceholder}
                 value={forgotEmail}
                 onChange={(e) => setForgotEmail(e.target.value)}
-                className="w-full h-11 px-3 bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 rounded-xl text-[15px] sm:text-xs text-slate-900 dark:text-white"
-              />
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder={t.newPassword}
-                value={forgotNewPassword}
-                onChange={(e) => setForgotNewPassword(e.target.value)}
                 className="w-full h-11 px-3 bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 rounded-xl text-[15px] sm:text-xs text-slate-900 dark:text-white"
               />
               <div className="flex gap-2">
@@ -395,7 +393,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   type="submit"
                   className="flex-1 min-h-[44px] px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl"
                 >
-                  {t.updatePassword}
+                  Send reset link
                 </button>
               </div>
             </form>

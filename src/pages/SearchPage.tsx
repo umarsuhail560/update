@@ -1,3 +1,6 @@
+import {saveScanToFirestore} from '../services/scanService';
+import {catalogCategories, extendedCount} from '../db/localFoodDb';
+import coverage from '../data/catalogCoverage.json';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -56,7 +59,7 @@ const ProductThumbnail: React.FC<{ imageUrl?: string; name: string }> = ({ image
 export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { userProfile } = useAuth();
+  const { userProfile,updateUserStats } = useAuth();
   const { t } = useTheme();
 
   const initialQueryFromNav = (location.state as { initialQuery?: string } | null)?.initialQuery || '';
@@ -64,6 +67,12 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [results, setResults] = useState<SearchProductSummary[]>([]);
   const [catalogCount, setCatalogCount] = useState<number>(0);
+  const [counts,setCounts] = useState<Record<string,number>>({});
+  const [page,setPage] = useState(0);
+  const directory = !query.trim();
+  const totalBrowsable = Object.values<number>(counts).reduce((a,b)=>a+b,0);
+  const available = selectedCategory === 'All' ? totalBrowsable : counts[selectedCategory] || 0;
+  useEffect(()=>{ void catalogCategories().then(setCounts).catch(()=>{}); },[]);
   const [loading, setLoading] = useState(false);
   const [analyzingBarcode, setAnalyzingBarcode] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -76,7 +85,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
       setLoading(true);
       setError(null);
       try {
-        const res = await searchProductsOfflineFirst(term.trim(), category);
+        const res = await searchProductsOfflineFirst(term.trim(), category, term.trim() ? 0 : page*60);
         if (seq !== searchSeqRef.current) return;
         setResults(res);
         if (res.length === 0 && term.trim()) {
@@ -84,7 +93,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
         }
         const total = await countCatalogProducts();
         if (seq === searchSeqRef.current) {
-          setCatalogCount(total);
+          setCatalogCount(total+extendedCount);
         }
       } catch {
         if (seq === searchSeqRef.current) {
@@ -96,7 +105,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
         }
       }
     },
-    [t.noExactMatch, t.searchFailed]
+    [t.noExactMatch, t.searchFailed,page]
   );
 
   // Sync incoming navigation query (e.g., from Dashboard search bar)
@@ -107,8 +116,12 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
     }
   }, [initialQueryFromNav]);
 
-  // Debounced live search on typing or category switch
+  useEffect(()=>setPage(0),[query,selectedCategory]);
   useEffect(() => {
+    ++searchSeqRef.current;
+    setResults([]);
+    setError(null);
+    setLoading(true);
     const delay = query.trim() ? 200 : 0;
     const timer = window.setTimeout(() => {
       void runSearch(query, selectedCategory);
@@ -131,6 +144,12 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
     setError(null);
     const uid = userProfile?.uid || 'guest';
 
+    async function record(result: FoodScan) {
+      const {id,...data}=result;
+      const saved=await saveScanToFirestore(data,uid);
+      await updateUserStats(saved.healthScore>=60);
+      onSelectScan(saved);
+    }
     if (item.catalogProduct) {
       const scan = buildOfflineScanFromProduct(item.catalogProduct, {
         userId: uid,
@@ -141,7 +160,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
             ? 'user_submitted'
             : 'local_database',
       });
-      onSelectScan(scan);
+      await record(scan);
       navigate('/result');
       return;
     }
@@ -151,7 +170,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
     try {
       const res = await analyzeBarcodeOfflineFirst(item.barcode, uid);
       if (res.found && res.data) {
-        onSelectScan(res.data);
+        await record(res.data);
         navigate('/result');
       } else {
         setError(res.message || t.productPartial);
@@ -189,13 +208,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums flex items-center gap-1.5">
                 <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                <span>{catalogCount.toLocaleString()} packaged products indexed locally</span>
+                <span>{(totalBrowsable || catalogCount).toLocaleString()} products to browse</span>
               </p>
             </div>
 
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
+              aria-label="Add product" onClick={() => setShowAddModal(true)}
               className="min-h-[44px] px-3 sm:px-3.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-semibold text-xs flex items-center gap-1.5 transition-colors flex-shrink-0"
             >
               <PlusCircle className="w-4 h-4 text-emerald-400" />
@@ -232,22 +251,26 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
             </button>
           </form>
 
-          {/* Scrollable Category Filter Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none text-xs -mx-4 px-4 sm:mx-0 sm:px-0">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Browse by category or search by product, brand or barcode. Search also checks {Object.values(coverage.counts).reduce((a,b)=>a+b,0).toLocaleString()} {extendedCount ? 'on-device' : 'online'} records from the US, UK, Germany and France. Some products overlap.
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs">
             {['All', ...FOOD_CATEGORIES].map((cat) => {
               const active = selectedCategory === cat;
               return (
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl font-semibold transition-colors flex-shrink-0 ${
+                  aria-pressed={active}
+                  onClick={() => {setSelectedCategory(cat);setPage(0)}}
+                  className={`min-h-[48px] px-2 py-2 rounded-xl font-semibold transition-colors text-left flex flex-col justify-center ${
                     active
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'bg-slate-100 dark:bg-[#111827] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  {cat}
+                  <span>{cat === 'All' ? 'All categories' : cat}</span>
+                  {directory && <span className="tabular-nums font-normal">{(cat==='All' ? totalBrowsable : counts[cat])?.toLocaleString()}</span>}
                 </button>
               );
             })}
@@ -288,12 +311,12 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
           <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span className="tabular-nums font-medium">
               {loading
-                ? 'Searching offline catalog...'
+                ? 'Searching products…'
                 : query.trim()
-                ? `${results.length} accurate match${results.length === 1 ? '' : 'es'} for "${query.trim()}"${
+                ? `${results.length} match${results.length === 1 ? '' : 'es'} for "${query.trim()}"${
                     selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''
                   }`
-                : `Showing ${results.length} products${
+                : `Showing ${page*60+1}–${page*60+results.length} of ${available.toLocaleString()} products${
                     selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''
                   }`}
             </span>
@@ -343,8 +366,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
           </div>
         )}
 
-        {/* Product Directory Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div id="directory-products" className="directory-products grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {results.map((item, idx) => (
             <button
               key={item.barcode || idx}
@@ -390,6 +412,14 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
             </button>
           ))}
         </div>
+        {directory && available>60 && <div className="flex items-center justify-between text-sm">
+          {[-1,1].map(delta=><button key={delta} className="rounded-xl px-4 py-3 bg-emerald-700 text-white disabled:opacity-40"
+            disabled={loading || (delta<0 ? !page : (page+1)*60>=available)}
+            onClick={()=>{setPage(page+delta);document.getElementById('directory-products')?.scrollIntoView()}}>
+            {delta<0?'Previous':'Next 60'}
+          </button>)}
+        </div>}
+        <p className="text-xs text-slate-500">Sources include <a className="underline" href="https://world.openfoodfacts.org/data">Open Food Facts contributors (ODbL)</a> and USDA FoodData Central.</p>
       </div>
 
       {showAddModal && (

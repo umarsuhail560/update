@@ -1,3 +1,39 @@
+import {Capacitor,registerPlugin} from '@capacitor/core';
+import coverage from '../data/catalogCoverage.json';
+import packageCategory from '../utils/packageCategory.js';
+import {standardizeCategory} from '../utils/catalogUtils';
+
+interface FoodRow {
+  code:string; title:string; brand:string; country:string; source:string;
+  kcal:number; protein:number; carbs:number; fat:number; fiber:number; sugar:number; sat:number; sodium:number;
+}
+const foods = registerPlugin<{find(options:{code?:string;words?:string}):Promise<{items:FoodRow[]}>}>('PackagedFoods');
+export const extendedCount = Capacitor.getPlatform()==='android' ? Object.values(coverage.counts).reduce((a,b)=>a+b,0) : 0;
+async function extendedSearch(words:string) {
+  if (words.length<2) return [];
+  const numeric = /^[0-9 ]+$/.test(words) && words.replaceAll(' ','').length>=8;
+  let items: FoodRow[];
+  if (extendedCount) {
+    ({items} = await foods.find(numeric ? {code:words.replaceAll(' ','').padStart(14,'0')} : {words}));
+  } else {
+    if (typeof window==='undefined' || !navigator.onLine) return [];
+    try {
+      const r = await fetch('/api/catalog?q='+encodeURIComponent(words),{signal:AbortSignal.timeout(4000)});
+      if (!r.ok) return [];
+      ({items} = await r.json());
+      if (!Array.isArray(items)) return [];
+    } catch { return []; }
+  }
+  return items.map(row=>normalizeCatalogProduct({
+    barcode: row.code.replace(/^0(?=.{13}$)/,''),
+    productName:row.title,brand:row.brand,country:row.country,category:packageCategory(row.title,standardizeCategory(row.title)),
+    source: row.source==='off'?'Open Food Facts':'USDA FoodData Central',
+    license:row.source==='off'?'ODbL 1.0':'Public domain',
+    verificationStatus:'partial',servingSize:'100g',
+    nutrition:{caloriesKcal:row.kcal,proteinG:row.protein,fatG:row.fat,carbohydratesG:row.carbs,
+      sugarG:row.sugar,fiberG:row.fiber,saturatedFatG:row.sat,sodiumMg:row.sodium}
+  }));
+}
 import { CatalogProduct, FoodCategory, ProductNutrition } from '../types';
 import {
   cleanBarcodeDigits,
@@ -66,7 +102,7 @@ export function normalizeSearchText(raw: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/['’]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
     .trim();
 }
 
@@ -144,6 +180,7 @@ let searchIndexCache: SearchIndexEntry[] | null = null;
 let searchIndexPromise: Promise<SearchIndexEntry[]> | null = null;
 
 function toSearchIndexEntry(p: CatalogProduct): SearchIndexEntry {
+  p.category=packageCategory(p.productName,p.category);
   const nameNorm = normalizeSearchText(p.productName);
   const nameWordList = tokenizeNormalizedWords(nameNorm);
   const brandNorm = normalizeSearchText(p.brand);
@@ -350,7 +387,10 @@ export async function getAllCatalogProducts(): Promise<CatalogProduct[]> {
   });
 }
 
+// An older bundled Oreo entry used the barcode of Prince biscuits.
+const retiredId = 'prod_7622210449283';
 async function getProductsByIds(ids: string[]): Promise<CatalogProduct[]> {
+  ids = ids.filter(id => id !== retiredId);
   if (ids.length === 0) return [];
   if (!isIndexedDbAvailable()) {
     return ids.map((id) => memoryProducts.get(id)).filter((x): x is CatalogProduct => Boolean(x));
@@ -366,6 +406,8 @@ async function getProductsByIds(ids: string[]): Promise<CatalogProduct[]> {
       const req = store.get(id);
       req.onsuccess = () => {
         out[idx] = req.result as CatalogProduct | undefined;
+        const product=out[idx];
+        if(product) product.category=packageCategory(product.productName,product.category);
         done++;
         if (done === ids.length) {
           resolve(out.filter((x): x is CatalogProduct => Boolean(x)));
@@ -440,10 +482,9 @@ export async function lookupProductByBarcodeOffline(rawBarcode: string): Promise
       req.onsuccess = () => resolve((req.result as CatalogProduct) || null);
       req.onerror = () => resolve(null);
     });
-    if (hit) return hit;
+    if (hit && hit.id !== retiredId) return {...hit,category:packageCategory(hit.productName,hit.category)};
   }
-
-  return null;
+  return (await extendedSearch(cleanBarcodeDigits(rawBarcode)))[0] || null;
 }
 
 function scoreTokenAgainstWordSet(tok: string, words: Set<string>, wordList: string[]): number {
@@ -463,11 +504,13 @@ function scoreTokenAgainstWordSet(tok: string, words: Set<string>, wordList: str
 export async function searchProductsOffline(
   queryText: string,
   categoryFilter?: string,
-  limit = 40
+  limit = 40,
+  offset = 0
 ): Promise<CatalogProduct[]> {
   await ensureCatalogSeeded();
   const index = await getSearchIndex();
   const qNorm = normalizeSearchText(queryText);
+  if (queryText.trim() && !qNorm) return [];
   const qCompact = qNorm.replace(/\s+/g, '');
   const rawTokens = tokenizeNormalizedWords(qNorm);
   const tokens =
@@ -478,7 +521,6 @@ export async function searchProductsOffline(
   const isBarcodeQuery = digits.length >= 6 && /^\s*[\d\s-]+\s*$/.test(queryText);
 
   const primaryScored: Array<{ id: string; rank: number }> = [];
-  const fallbackScored: Array<{ id: string; rank: number }> = [];
 
   for (const item of index) {
     if (categoryFilter && categoryFilter !== 'All' && item.category !== categoryFilter) {
@@ -498,12 +540,12 @@ export async function searchProductsOffline(
     }
 
     // 1. Exact or prefix barcode lookup
-    if (digits.length >= 4 && (item.barcode === digits || item.barcodeAliases.includes(digits))) {
+    if (isBarcodeQuery && (item.barcode === digits || item.barcodeAliases.includes(digits))) {
       primaryScored.push({ id: item.id, rank: 1000 + qualityBoost });
       continue;
     }
     if (isBarcodeQuery) {
-      if (item.barcode.startsWith(digits)) {
+      if (digits.length < 8 && item.barcode.startsWith(digits)) {
         primaryScored.push({ id: item.id, rank: 600 + qualityBoost });
       }
       continue;
@@ -585,45 +627,47 @@ export async function searchProductsOffline(
         // Concise titles rank above overly wordy noisy entries for identical hits
         const lengthBonus = Math.max(0, 20 - item.nameWordList.length * 1.5);
         primaryScored.push({ id: item.id, rank: rank + lengthBonus + qualityBoost });
-      } else if (matchedTokens >= Math.ceil(tokens.length * 0.5) && (nameScore > 0 || rank > 0)) {
-        // Partial fallback ONLY if primary hits are scarce
-        const partialRank = rank + nameScore * 0.6 + brandScore * 0.4 + matchedTokens * 20;
-        fallbackScored.push({ id: item.id, rank: partialRank + qualityBoost });
       }
     } else if (tokens.length === 1) {
       const tok = tokens[0];
-      if (matchedTokens === 1) {
+      if (matchedTokens === 1 || (qCompact.length >= 4 && item.nameCompact === qCompact)) {
         rank += nameScore * 2.2 + brandScore * 1.8;
         // Compound suffix match only when exact word or prefix didn't miss
         const lengthBonus = Math.max(0, 18 - item.nameWordList.length * 1.5);
         primaryScored.push({ id: item.id, rank: rank + lengthBonus + qualityBoost });
-      } else if (tok.length >= 4) {
-        // Check compound word endings (e.g. "oatmilk" / "buttermilk" for "milk") or category/ingredients ONLY into fallback
-        const compoundNameHit = item.nameWordList.some((w) => w.endsWith(tok));
-        const categoryHit = containsWholePhrase(item.categoryNorm, tok);
-        const ingHit = containsWholePhrase(item.ingredientsPreviewLower, tok);
-        if (compoundNameHit) {
-          fallbackScored.push({ id: item.id, rank: 70 + qualityBoost });
-        } else if (categoryHit) {
-          fallbackScored.push({ id: item.id, rank: 40 + qualityBoost });
-        } else if (ingHit) {
-          fallbackScored.push({ id: item.id, rank: 15 + qualityBoost });
-        }
       }
     }
   }
 
   primaryScored.sort((a, b) => b.rank - a.rank);
 
-  let selected = primaryScored;
-  // Never dilute exact all-token matches with partial-word fallback hits
-  if (selected.length === 0 && fallbackScored.length > 0) {
-    fallbackScored.sort((a, b) => b.rank - a.rank);
-    selected = fallbackScored.slice(0, limit);
+  const topIds = primaryScored.filter(x=>x.id!==retiredId).slice(offset, offset+limit).map((s) => s.id);
+  const local = await getProductsByIds(topIds);
+  if (!qNorm) return local;
+  const extra = (await extendedSearch(qNorm)).filter(p=>!categoryFilter || categoryFilter==='All' || categoryFilter===p.category);
+  const unique = new Map<string,CatalogProduct>();
+  for (const p of [...local,...extra]) {
+    const key = p.barcode.padStart(14,'0');
+    if (!unique.has(key)) unique.set(key,p);
   }
+  function relevance(p:CatalogProduct) {
+    const name=normalizeSearchText(p.productName);
+    const brand=normalizeSearchText(p.brand);
+    if (name===qNorm || brand+' '+name===qNorm) return 4;
+    if (startsWithWholePhrase(name,qNorm) || brand===qNorm) return 3;
+    if (containsWholePhrase(name,qNorm)) return 2;
+    return 1;
+  }
+  return Array.from(unique.values()).sort((a,b)=>relevance(b)-relevance(a)).slice(0,limit);
+}
 
-  const topIds = selected.slice(0, limit).map((s) => s.id);
-  return getProductsByIds(topIds);
+export async function catalogCategories() {
+  await ensureCatalogSeeded();
+  const counts: Record<string,number> = {};
+  for (const item of await getSearchIndex()) {
+    if (item.id !== retiredId) counts[item.category]=(counts[item.category] || 0)+1;
+  }
+  return counts;
 }
 
 /**
@@ -636,11 +680,9 @@ export async function matchCatalogProductsByVisualAndText(
 ): Promise<Array<{ product: CatalogProduct; confidence: number; matchReason: string }>> {
   await ensureCatalogSeeded();
   const index = await getSearchIndex();
-  const cleanTokens = tokens
-    .map((t) => t.toLowerCase().trim())
-    .filter((t) => t.length >= 3 && !/^(the|and|with|for|from|net|wt|gram|kcal|food|pack)$/.test(t));
+  const cleanTokens = identityTokens(tokens);
 
-  if (cleanTokens.length === 0 && !predictedCategory) {
+  if (cleanTokens.length === 0) {
     return [];
   }
 
@@ -693,7 +735,7 @@ export async function matchCatalogProductsByVisualAndText(
       reasons.push(`${tokenHits} label keyword match(es)`);
     }
 
-    if (score >= 0.42 && (brandHit || exactWordInName || tokenHits >= 2)) {
+    if (score >= 0.42 && (brandHit || tokenHits >= 2 || (exactWordInName && item.nameWordList.length===1))) {
       ranked.push({
         id: item.id,
         confidence: Math.min(0.95, Math.round(score * 100) / 100),
@@ -713,6 +755,13 @@ export async function matchCatalogProductsByVisualAndText(
       return product ? { product, confidence: entry.confidence, matchReason: entry.matchReason } : null;
     })
     .filter((x): x is { product: CatalogProduct; confidence: number; matchReason: string } => x !== null);
+}
+
+export function identityTokens(tokens:string[]){
+  return [...new Set(tokens.map(t=>t.toLowerCase().trim()).filter(t=>
+    t.length>=3 && /[a-z]/.test(t) &&
+    !/^(the|and|with|for|from|net|gram|kcal|food|pack|original|delicious|taste|classic|new|premium|family|great|natural|fresh|best|real|extra|quality|flavou?r(ed)?|made|pure|sugar|free|rich|good|tasty|love|super|special|authentic|regular|100g)$/.test(t)
+  ))];
 }
 
 /**

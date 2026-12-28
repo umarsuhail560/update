@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { LANGUAGE_META, SupportedLanguage, TRANSLATIONS, Translations } from '../i18n/translations';
 
-type Theme = 'dark' | 'light';
+export const themes = ['dark','light','ocean','lavender','sunset','midnight'] as const;
+type Theme = typeof themes[number];
+export const darkPalette = (name:Theme) => ['dark','midnight','ocean'].includes(name);
 
 interface ThemeContextType {
   theme: Theme;
@@ -22,7 +24,7 @@ function isSupportedLanguage(val: string): val is SupportedLanguage {
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(() => {
     const saved = localStorage.getItem('nutriscan_theme');
-    return saved === 'light' || saved === 'dark' ? saved : 'dark';
+    return themes.find(item => item === saved) || 'light';
   });
 
   const [language, setLanguageState] = useState<SupportedLanguage>(() => {
@@ -33,14 +35,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     localStorage.setItem('nutriscan_theme', theme);
     const root = document.documentElement;
-    if (theme === 'dark') {
+    root.dataset.theme = theme;
+    if (darkPalette(theme)) {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#020617' : '#10B981');
+      metaTheme.setAttribute('content', darkPalette(theme) ? '#020617' : '#10B981');
     }
   }, [theme]);
 
@@ -52,7 +55,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [language]);
 
   const toggleTheme = () => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setThemeState((prev) => (darkPalette(prev) ? 'light' : 'dark'));
   };
 
   const setTheme = (next: Theme) => {

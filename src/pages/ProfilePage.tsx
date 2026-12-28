@@ -89,7 +89,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onOpenAuth }) => {
                 {userProfile?.displayName || t.guestUser}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {userProfile?.email || 'guest@nutriscan.ai'}
+                {userProfile?.email || t.guestMode}
                 {isSignedOutOrGuest ? ` · ${t.guestMode}` : ''}
               </p>
             </div>

@@ -41,7 +41,7 @@ export function getEffectiveSenderIdentity(
   senderType: 'google' | 'email' | 'guest';
 } {
   if (userProfile && !isGuest && userProfile.uid !== 'guest') {
-    const isGoogle = !isLocalEmailAuth && Boolean(auth.currentUser);
+    const isGoogle = auth.currentUser?.providerData.some(p=>p.providerId==='google.com');
     return {
       senderUid: userProfile.uid,
       senderName: userProfile.displayName || userProfile.email?.split('@')[0] || 'NutriScan User',
@@ -106,35 +106,11 @@ export async function submitUserFeedback(params: {
     createdAt: now,
   };
 
-  // Persist to Express backend store (ensures Admin always receives it across auth modes)
-  const response = await fetch('/api/feedback', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(err.error || 'Failed to submit feedback');
-  }
-
-  const data = await response.json();
-
-  // Also mirror to Firestore /feedback/{id} if user is signed into Firebase Auth
-  if (auth.currentUser && auth.currentUser.uid === params.senderUid) {
-    try {
-      await setDoc(doc(db, 'feedback', feedbackId), payload);
-    } catch (err) {
-      console.warn('Firestore feedback mirror skipped:', err);
-      try {
-        handleFirestoreError(err, OperationType.CREATE, `feedback/${feedbackId}`);
-      } catch {
-        // Backend already saved it safely
-      }
-    }
-  }
-
-  return data.item || payload;
+  if (!auth.currentUser?.emailVerified || auth.currentUser.uid !== params.senderUid)
+    throw new Error('Sign in with a verified email to send feedback.');
+  if (!navigator.onLine) throw new Error('Connect to the internet to send feedback.');
+  await setDoc(doc(db, 'feedback', feedbackId), payload);
+  return payload;
 }
 
 export async function fetchMyFeedback(senderUid: string): Promise<FeedbackItem[]> {
@@ -142,21 +118,7 @@ export async function fetchMyFeedback(senderUid: string): Promise<FeedbackItem[]
 
   const merged = new Map<string, FeedbackItem>();
 
-  try {
-    const res = await fetch(`/api/feedback/my?senderUid=${encodeURIComponent(senderUid)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data.items)) {
-        for (const item of data.items) {
-          merged.set(item.id, item);
-        }
-      }
-    }
-  } catch {
-    // ignore fetch error
-  }
-
-  // Also check sender's own Firestore feedback docs if signed into Firebase
+  // Check sender's own Firestore feedback docs if signed into Firebase
   if (auth.currentUser && auth.currentUser.uid === senderUid) {
     try {
       const q = query(collection(db, 'feedback'), where('senderUid', '==', auth.currentUser.uid));

@@ -1,3 +1,5 @@
+import {darkPalette} from '../context/ThemeContext';
+import {catalogCategories} from '../db/localFoodDb';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -5,10 +7,10 @@ import { useTheme } from '../context/ThemeContext';
 import { FoodScan } from '../types';
 import {
   analyzeBarcodeOfflineFirst,
-  fetchUserScans,
+  watchScans,
   saveScanToFirestore,
 } from '../services/scanService';
-import { countCatalogProducts, ensureCatalogSeeded } from '../db/localFoodDb';
+import { ensureCatalogSeeded } from '../db/localFoodDb';
 import { getStoredAllergyPreferences, getStoredDietaryPreferences } from '../utils/userPreferences';
 import { translateDietaryOption, translateRiskLevel } from '../i18n/translations';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell } from 'recharts';
@@ -56,7 +58,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 }) => {
   const navigate = useNavigate();
   const { userProfile, updateUserStats } = useAuth();
-  const { t, theme } = useTheme();
+  const { t, theme, language } = useTheme();
+  const [indexed,quick,browse] = {
+    English:['offline products','Everyday essentials','Browse all'],
+    Spanish:['productos sin conexión','Productos cotidianos','Ver todos'],
+    French:['produits hors ligne','Produits du quotidien','Tout voir'],
+    German:['Produkte offline','Alltagsprodukte','Alle ansehen'],
+    Hindi:['ऑफ़लाइन उत्पाद','रोज़मर्रा के उत्पाद','सभी देखें'],
+    Arabic:['منتجات دون إنترنت','منتجات يومية','عرض الكل']
+  }[language];
   const [scans, setScans] = useState<FoodScan[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [dietaryPrefs, setDietaryPrefs] = useState<string[]>([]);
@@ -70,24 +80,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     async function loadData() {
       setLoading(true);
       try {
-        const data = await fetchUserScans(userProfile?.uid || 'guest');
-        if (active) setScans(data);
+
         await ensureCatalogSeeded();
-        const count = await countCatalogProducts();
-        if (active) setLocalCatalogCount(count);
+        const counts = await catalogCategories();
+        if (active) setLocalCatalogCount(Object.values(counts).reduce((a,b)=>a+b,0));
       } catch (err) {
         console.warn('Failed to load user scans', err);
       } finally {
         if (active) setLoading(false);
       }
     }
+    const stop = watchScans(userProfile?.uid || 'guest',setScans);
     void loadData();
-    setDietaryPrefs(getStoredDietaryPreferences());
-    setAllergyPrefs(getStoredAllergyPreferences());
+    setDietaryPrefs(userProfile?.dietaryPreferences || getStoredDietaryPreferences());
+    setAllergyPrefs(userProfile?.allergyPreferences || getStoredAllergyPreferences());
     return () => {
-      active = false;
+      stop(); active = false;
     };
-  }, [userProfile?.uid]);
+  }, [userProfile?.uid, userProfile?.dietaryPreferences, userProfile?.allergyPreferences]);
 
   const recentScans = scans.slice(0, 7);
   const favoriteScans = scans.filter((s) => s.isFavorite);
@@ -153,165 +163,52 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 pb-28 md:pb-12 transition-colors">
-      {/* Consumer Mobile Hero & Quick Action Deck */}
-      <section className="relative overflow-hidden bg-white dark:bg-[#0D1320] border-b border-slate-200/80 dark:border-slate-800/80">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 right-0 w-72 h-72 rounded-full bg-emerald-500/10 dark:bg-emerald-500/10 blur-3xl"
-        />
-
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 tracking-wide">
-                {t.hello}, {userProfile?.displayName || t.nutritionist}
-              </p>
-              <h2 className="text-[22px] sm:text-3xl font-extrabold font-['Outfit'] text-slate-900 dark:text-white tracking-tight leading-tight">
-                {t.instantFoodAnalysis}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xl leading-relaxed">
-                {t.instantFoodDesc}
-              </p>
-            </div>
-
-            {onOpenAdmin && (
-              <button
-                type="button"
-                onClick={onOpenAdmin}
-                className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors flex-shrink-0"
-                title={t.adminPasscodeTitle}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span className="hidden xs:inline sm:inline">{t.adminCornerLabel}</span>
-              </button>
-            )}
-          </div>
-
-          {/* Search Bar + Tactile Mobile Action Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-            <form onSubmit={handleQuickSearch} className="lg:col-span-5 relative flex items-center">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-              <input
-                type="search"
-                enterKeyHint="search"
-                value={quickQuery}
-                onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder={t.searchPlaceholder}
-                className="w-full h-12 sm:h-[52px] pl-10 pr-24 rounded-2xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700/80 text-[15px] sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
-              />
-              <button
-                type="submit"
-                className="absolute right-1.5 top-1.5 bottom-1.5 px-3.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1 transition-colors"
-              >
-                <span>{t.search}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </form>
-
-            <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <button
-                type="button"
-                onClick={onOpenBarcodeScanner}
-                className="min-h-[54px] px-3.5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-left flex items-center gap-2.5 shadow-sm transition-all"
-              >
-                <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center flex-shrink-0">
-                  <Barcode className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-bold block truncate">{t.barcode}</span>
-                  <span className="text-[10px] text-emerald-100 block truncate">Instant lookup</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate('/scan', { state: { mode: 'photo' } })}
-                className="min-h-[54px] px-3.5 py-2.5 rounded-2xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 active:scale-[0.98] text-white text-left flex items-center gap-2.5 transition-all"
-              >
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
-                  <Camera className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-bold block truncate">{t.takePhoto}</span>
-                  <span className="text-[10px] text-slate-300 block truncate">Offline OCR</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate('/scan', { state: { mode: 'upload' } })}
-                className="min-h-[54px] px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#111827] hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.98] border border-slate-200/90 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-left flex items-center gap-2.5 transition-all"
-              >
-                <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                  <Upload className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-bold block truncate">{t.upload}</span>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">Label photo</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate('/compare')}
-                className="min-h-[54px] px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#111827] hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.98] border border-slate-200/90 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-left flex items-center gap-2.5 transition-all"
-              >
-                <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                  <Scale className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-bold block truncate">{t.compare}</span>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">Side-by-side</span>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {/* Concise Offline Database Status Bar */}
-          {localCatalogCount > 0 && (
-            <div className="flex items-center justify-between gap-2 pt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={() => navigate('/search')}
-                className="inline-flex items-center gap-1.5 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors min-h-[32px]"
-              >
-                <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                <span className="font-medium truncate">
-                  <strong className="tabular-nums text-slate-700 dark:text-slate-200">
-                    {localCatalogCount.toLocaleString()}
-                  </strong>{' '}
-                  packaged products indexed offline
-                </span>
-                <ChevronRight className="w-3.5 h-3.5 flex-shrink-0" />
-              </button>
-
-              <span className="hidden sm:inline tabular-nums flex-shrink-0">
-                {totalCount} {t.scansCount}
-              </span>
-            </div>
-          )}
+      <div className="home-layout">
+        <div className="home-tools">
+          <form className="home-search" onSubmit={handleQuickSearch} role="search">
+            <Search size={20} aria-hidden/>
+            <input type="search" enterKeyHint="search" aria-label={t.search} placeholder={t.searchPlaceholder}
+              value={quickQuery} onChange={e=>setQuickQuery(e.target.value)} />
+            <button type="submit" aria-label={t.search}><ArrowRight size={19}/></button>
+          </form>
+          {onOpenAdmin && <button className="home-admin" onClick={onOpenAdmin} aria-label={t.adminPasscodeTitle} title={t.adminPasscodeTitle}><Shield size={18}/></button>}
         </div>
-      </section>
+        <section className="scan-feature">
+          <div>
+            <p>{userProfile?.displayName ? t.hello + ', ' + userProfile.displayName : t.appName}</p>
+            <h2>{t.instantFoodAnalysis}</h2>
+            <button onClick={onOpenBarcodeScanner}><Barcode size={22}/>{t.barcode}<ArrowRight size={17}/></button>
+          </div>
+          <PackArtwork/>
+        </section>
+        <div className="quick-actions">
+          <button onClick={()=>navigate('/scan',{state:{mode:'photo'}})}><span><Camera/></span>{t.takePhoto}</button>
+          <button onClick={()=>navigate('/scan',{state:{mode:'upload'}})}><span><Upload/></span>{t.upload}</button>
+          <button onClick={()=>navigate('/compare')}><span><Scale/></span>{t.compare}</button>
+        </div>
+        {localCatalogCount>0 && <button className="offline-count" onClick={()=>navigate('/search')}>
+          <Database size={15}/>{localCatalogCount.toLocaleString(document.documentElement.lang)} {indexed}<ChevronRight size={15}/>
+        </button>}
+      </div>
 
-      {/* Main Mobile-First Workspace */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5 sm:mt-6 space-y-5 sm:space-y-6">
+      <div className="home-body">
         {/* Everyday Staples 1-Tap Quick-Check Rail */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
-              Quick Check Everyday Staples
+              {quick}
             </h3>
             <button
               type="button"
               onClick={() => navigate('/search')}
               className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-0.5 min-h-[32px]"
             >
-              <span>Browse 50k+</span>
+              <span>{browse}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 scrollbar-none snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0">
+          <div className="pantry-scroll scrollbar-none">
             {EVERYDAY_STAPLES.map((item) => {
               const Icon = item.icon;
               const isBusy = loadingStapleCode === item.barcode;
@@ -321,69 +218,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   type="button"
                   disabled={Boolean(loadingStapleCode)}
                   onClick={() => void handleStapleInspect(item.barcode)}
-                  className="snap-start flex-shrink-0 w-[164px] sm:w-[178px] p-3 rounded-2xl bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-slate-800/70 active:scale-[0.98] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center gap-2.5 text-left transition-all"
-                >
-                  <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                    {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Icon className="w-4 h-4" />}
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
-                      {item.name}
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                      {item.subtitle}
-                    </span>
-                  </div>
+                  className="pantry-card">
+                  <span className="pantry-icon">{isBusy ? <Loader2 className="animate-spin"/>:<Icon/>}</span>
+                  <ChevronRight size={16}/>
+                  <span>{item.name}</span>
                 </button>
               );
             })}
           </div>
         </section>
 
-        {/* Clean 2x2 / 4-Column Summary Strip */}
-        <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
-          <div className="p-4 sm:px-5 flex flex-col justify-between border-r border-slate-100 dark:border-slate-800/80 sm:border-r-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {t.totalScans}
-            </span>
-            <span className="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white font-['Outfit'] mt-1">
-              {totalCount}
-            </span>
-          </div>
-
-          <div className="p-4 sm:px-5 flex flex-col justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {t.healthyPercent}
-            </span>
-            <span className="text-2xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 font-['Outfit'] mt-1">
-              {healthyRatio}%
-            </span>
-          </div>
-
-          <div className="p-4 sm:px-5 flex flex-col justify-between border-r border-slate-100 dark:border-slate-800/80 sm:border-r-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {t.avgScore}
-            </span>
-            <span className="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white font-['Outfit'] mt-1">
-              {avgScore}
-              <span className="text-xs font-semibold text-slate-400 ml-0.5">/100</span>
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate('/saved')}
-            className="p-4 sm:px-5 flex flex-col justify-between text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
-          >
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between w-full">
-              <span>{t.favorites}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-            </span>
-            <span className="text-2xl font-extrabold tabular-nums text-rose-600 dark:text-rose-400 font-['Outfit'] mt-1">
-              {favoriteScans.length}
-            </span>
-          </button>
-        </div>
+        {totalCount > 0 && <section className="home-stats">
+          <div><small>{t.totalScans}</small><strong>{totalCount}</strong></div>
+          <div><small>{t.healthyPercent}</small><strong>{healthyRatio}%</strong></div>
+          <div><small>{t.avgScore}</small><strong>{avgScore}</strong></div>
+          <button onClick={()=>navigate('/saved')}><small>{t.favorites}</small><strong>{favoriteScans.length}</strong></button>
+        </section>}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Primary Column: Recent Scans List */}
@@ -414,7 +264,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="space-y-1">
                   <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">{t.noScansYet}</h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
-                    Scan any packaged food barcode, tap a staple above, or search the 50,200+ offline database.
+                    {t.instantFoodDesc}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -430,7 +280,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     onClick={() => navigate('/search')}
                     className="min-h-[42px] px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs rounded-xl transition-colors"
                   >
-                    Browse Catalog
+                    {browse}
                   </button>
                 </div>
               </div>
@@ -499,13 +349,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     <BarChart data={trendData} margin={{ top: 6, right: 6, left: -24, bottom: 0 }}>
                       <XAxis
                         dataKey="name"
-                        tick={{ fontSize: 10, fill: theme === 'dark' ? '#94a3b8' : '#64748b' }}
+                        tick={{ fontSize: 10, fill: darkPalette(theme) ? '#94a3b8' : '#64748b' }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
                         domain={[0, 100]}
-                        tick={{ fontSize: 10, fill: theme === 'dark' ? '#94a3b8' : '#64748b' }}
+                        tick={{ fontSize: 10, fill: darkPalette(theme) ? '#94a3b8' : '#64748b' }}
                         axisLine={false}
                         tickLine={false}
                       />
@@ -513,11 +363,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         formatter={(value: any) => [`${value}/100`, t.score]}
                         labelFormatter={(_label, payload) => payload?.[0]?.payload?.fullName || ''}
                         contentStyle={{
-                          backgroundColor: theme === 'dark' ? '#0f172a' : '#ffffff',
-                          borderColor: theme === 'dark' ? '#1e293b' : '#e2e8f0',
+                          backgroundColor: darkPalette(theme) ? '#0f172a' : '#ffffff',
+                          borderColor: darkPalette(theme) ? '#1e293b' : '#e2e8f0',
                           borderRadius: '10px',
                           fontSize: '12px',
-                          color: theme === 'dark' ? '#f1f5f9' : '#0f172a',
+                          color: darkPalette(theme) ? '#f1f5f9' : '#0f172a',
                         }}
                       />
                       <Bar dataKey="score" radius={[6, 6, 0, 0]} maxBarSize={28}>
@@ -614,3 +464,34 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     </div>
   );
 };
+
+function PackArtwork() {
+  return <svg className="pack-art" viewBox="0 0 210 218" aria-hidden="true" fill="none">
+    <defs>
+      <linearGradient id="carton"><stop stopColor="#fffdf0"/><stop offset="1" stopColor="#f5e9c6"/></linearGradient>
+      <linearGradient id="fruit" x2="1" y2="1"><stop stopColor="#ffcf65"/><stop offset="1" stopColor="#f47236"/></linearGradient>
+    </defs>
+    <circle cx="108" cy="110" r="88" fill="white" opacity=".07"/>
+    <circle cx="108" cy="110" r="103" stroke="white" opacity=".12"/>
+    <ellipse cx="114" cy="189" rx="78" ry="10" fill="#001910" opacity=".25"/>
+    <g transform="rotate(10 105 100)">
+      <path d="M52 67L68 36H150L131 67Z" fill="#c7d6a0"/>
+      <path d="M68 36V23H150V36" fill="#f9f4d8"/>
+      <path d="M131 67L150 36L164 62V169L131 183" fill="#95b88c"/>
+      <path d="M52 67H131V183H52Z" fill="url(#carton)"/>
+      <path d="M52 67H131V85H52Z" fill="#ffb444"/>
+      <path d="M52 127Q83 102 131 121V147H52" fill="#cbe48c"/>
+      <path d="M52 129Q95 152 131 121V147H52" fill="#469974"/>
+      <path d="M88 112Q76 94 106 89Q106 109 88 112M85 110Q70 109 72 96Q85 96 85 110" fill="#125641"/>
+      {[0,4,7,11,16,19,22,27,31,35,38,43,46,49].map((x,i)=><rect key={x} x={66+x} y="154" width={i%3===0?3:1.4} height="20" fill="#203932"/>)}
+      <ellipse cx="91" cy="49" rx="14" ry="6" fill="#308461"/>
+      <ellipse cx="91" cy="44" rx="14" ry="6" fill="#58ad81"/>
+    </g>
+    <circle cx="158" cy="161" r="32" fill="url(#fruit)"/>
+    <path d="M154 134Q145 104 123 114Q130 135 154 134" fill="#c5ef81"/>
+    <path d="M155 134Q184 139 188 113Q166 112 155 134" fill="#78ce83"/>
+    <path d="M28 81V65Q28 57 36 57H51M156 57H173Q181 57 181 65V81M28 142V158Q28 166 36 166H51" stroke="#e0ffb0" strokeWidth="3.5" strokeLinecap="round"/>
+    <path d="M15 112H191" stroke="#caff90" strokeWidth="9" opacity=".24"/>
+    <path d="M15 112H191" stroke="#e4ffbf" strokeWidth="2.5" strokeLinecap="round"/>
+  </svg>
+}

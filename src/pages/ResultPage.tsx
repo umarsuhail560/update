@@ -7,7 +7,7 @@ import { SuitabilityGrid } from '../components/SuitabilityGrid';
 import { toggleFavoriteScan, askProductQuestionWithAI, saveScanToFirestore } from '../services/scanService';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { AI_VOICES, useSpeech } from '../context/SpeechContext';
+import { AUTO_VOICES, useSpeech } from '../context/SpeechContext';
 import { buildDailyReferences, evaluateDietaryMatches } from '../utils/nutritionUtils';
 import { getStoredDietaryPreferences } from '../utils/userPreferences';
 import {
@@ -196,8 +196,8 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
     { value: 1.15, label: t.speedFast },
   ];
 
-  const activeVoiceLabel = selectedVoiceId.startsWith('ai:')
-    ? AI_VOICES.find((v) => v.id === selectedVoiceId)?.name || 'Kore'
+  const activeVoiceLabel = selectedVoiceId === 'auto'
+    ? AUTO_VOICES.find((v) => v.id === selectedVoiceId)?.name || 'Auto'
     : deviceVoices.find((v) => `browser:${v.voiceURI}` === selectedVoiceId)?.name || 'Device';
 
   const sourceLabel =
@@ -410,6 +410,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
               />
             </div>
 
+            {!scan.ingredients?.length && <p role="note" className="rounded-xl bg-amber-100 p-3 text-sm text-amber-950">Ingredients unavailable. Check the package for allergens and dietary restrictions.</p>}
             {scan.mlPrediction && (
               <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between text-slate-700 dark:text-slate-300 font-semibold">
@@ -945,10 +946,10 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
 
             <div className="space-y-2">
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block">
-                {t.aiVoicesGroup}
+                {t.languageLabel}
               </label>
               <div className="space-y-1.5">
-                {AI_VOICES.map((v) => {
+                {AUTO_VOICES.map((v) => {
                   const selected = selectedVoiceId === v.id;
                   return (
                     <button

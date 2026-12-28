@@ -5,7 +5,6 @@ import { useTheme } from '../context/ThemeContext';
 import { CatalogProduct, FoodScan, ScanMode } from '../types';
 import {
   analyzeImageOfflineFirst,
-  analyzeImageWithAI,
   saveScanToFirestore,
 } from '../services/scanService';
 import { OfflineImageAnalysisOutcome } from '../ml/onDeviceClassifier';
@@ -50,7 +49,9 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [userPrompt, setUserPrompt] = useState<string>('');
   const [analyzing, setAnalyzing] = useState<boolean>(false);
   const [mlOutcome, setMlOutcome] = useState<OfflineImageAnalysisOutcome | null>(null);
-  const [showOcrText, setShowOcrText] = useState<boolean>(false);
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(mlOutcome) resultRef.current?.scrollIntoView({block:'start'});},[mlOutcome]);
+  const [showOcrText, setShowOcrText] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,17 +65,26 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     };
   }, [mode, selectedImage]);
 
+  const cameraRequest = useRef(0);
+  const streamRef = useRef<MediaStream | null>(null);
   const startCamera = async () => {
+    const request = ++cameraRequest.current;
     setCameraError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
       });
+      if (request !== cameraRequest.current || !videoRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         setCameraActive(true);
       }
     } catch (err: any) {
+      if (request !== cameraRequest.current) return;
       console.warn('Camera access error:', err);
       setCameraError(t.cameraUnavailable);
       setCameraActive(false);
@@ -82,6 +92,9 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   };
 
   const stopCamera = () => {
+    ++cameraRequest.current;
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
     if (videoRef.current && videoRef.current.srcObject) {
       const stream = videoRef.current.srcObject as MediaStream;
       stream.getTracks().forEach((track) => track.stop());
@@ -93,6 +106,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const capturePhoto = () => {
     if (!videoRef.current || !canvasRef.current) return;
     const video = videoRef.current;
+    if (!video.videoWidth || !video.videoHeight) return;
     const canvas = canvasRef.current;
     canvas.width = video.videoWidth || 640;
     canvas.height = video.videoHeight || 480;
@@ -178,99 +192,6 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     }
   };
 
-  const runCloudFallback = async () => {
-    if (!selectedImage) return;
-    setAnalyzing(true);
-    setError(null);
-    try {
-      const uid = userProfile?.uid || 'guest';
-      const searchHint =
-        (userPrompt || '').trim() ||
-        (mlOutcome?.ocrRawText || '').split(/\s+/).slice(0, 4).join(' ').trim();
-      if (searchHint && searchHint.length >= 2) {
-        const { searchProductsOfflineFirst, analyzeBarcodeOfflineFirst } = await import(
-          '../services/scanService'
-        );
-        const hits = await searchProductsOfflineFirst(searchHint, 'All');
-        const remoteWithCode = hits.find((h) => h.isRemote && h.barcode);
-        if (hits[0]?.catalogProduct) {
-          const scan = buildOfflineScanFromProduct(hits[0].catalogProduct, {
-            userId: uid,
-            userAllergies: getStoredAllergyPreferences(),
-            dietaryPreferences: getStoredDietaryPreferences(),
-            analysisSource: 'local_database',
-            imageOverride: selectedImage,
-          });
-          await completeWithScan(scan);
-          return;
-        }
-        if (remoteWithCode?.barcode) {
-          const lookedUp = await analyzeBarcodeOfflineFirst(remoteWithCode.barcode, uid);
-          if (lookedUp.found && lookedUp.data) {
-            await completeWithScan({ ...lookedUp.data, imageUrl: selectedImage });
-            return;
-          }
-        }
-      }
-
-      const aiData = await analyzeImageWithAI(selectedImage, 'image/jpeg', userPrompt);
-      const scanPayload: Omit<FoodScan, 'id'> = {
-        userId: uid,
-        productName: aiData.productName || 'Scanned Food Product',
-        brand: aiData.brand || 'Unknown',
-        healthScore: aiData.healthScore ?? 65,
-        grade: aiData.grade || 'B',
-        riskLevel: aiData.riskLevel || 'Healthy',
-        calories: aiData.calories || 'Not listed',
-        protein: aiData.protein || 'Not listed',
-        fat: aiData.fat || 'Not listed',
-        sugar: aiData.sugar || 'Not listed',
-        salt: aiData.salt || 'Not listed',
-        fiber: aiData.fiber || 'Not listed',
-        carbohydrates: aiData.carbohydrates || 'Not listed',
-        servingSize: aiData.servingSize || '100g',
-        ingredients: aiData.ingredients || [],
-        artificialColors: aiData.artificialColors || [],
-        preservatives: aiData.preservatives || [],
-        artificialSweeteners: aiData.artificialSweeteners || [],
-        additives: aiData.additives || [],
-        allergens: aiData.allergens || [],
-        suitability: aiData.suitability || {
-          forChildren: true,
-          childrenNotes: '',
-          forDiabetics: false,
-          diabeticNotes: '',
-          forPregnant: true,
-          pregnantNotes: '',
-          forElderly: true,
-          elderlyNotes: '',
-          forGym: true,
-          gymNotes: '',
-        },
-        goodPoints: aiData.goodPoints || [],
-        badPoints: aiData.badPoints || [],
-        warnings: aiData.warnings || [],
-        benefits: aiData.benefits || [],
-        dailyAdvice: aiData.dailyAdvice || '',
-        alternatives: aiData.alternatives || [],
-        summary: aiData.summary || 'Nutritional analysis complete.',
-        imageUrl: selectedImage,
-        createdAt: new Date().toISOString(),
-        isFavorite: false,
-        analysisSource: 'cloud_ai',
-      };
-      const saved = await saveScanToFirestore(scanPayload, uid);
-      await updateUserStats(saved.healthScore >= 60);
-      onScanComplete(saved);
-      navigate('/result');
-    } catch (err: any) {
-      setError(err?.message || t.analysisFailed);
-    } finally {
-      setAnalyzing(false);
-    }
-  };
-
-  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 pb-28 md:pb-12 transition-colors">
@@ -340,7 +261,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Camera / Preview Frame */}
           <div className="lg:col-span-7">
-            <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/80 dark:border-slate-800 aspect-[4/3] lg:aspect-[16/10] flex items-center justify-center shadow-sm">
+            <div className="camera-frame relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/80 dark:border-slate-800 aspect-[4/3] lg:aspect-[16/10] flex items-center justify-center shadow-sm">
               {analyzing && (
                 <div className="absolute inset-0 z-20 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3">
                   <Loader2 className="w-10 h-10 text-emerald-400 animate-spin" />
@@ -484,7 +405,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
             {/* ML / OCR Candidate Selector */}
             {mlOutcome && !mlOutcome.scan && (
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-amber-300 dark:border-amber-600/50 shadow-sm space-y-3.5">
+              <div ref={resultRef} role="status" className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-amber-300 dark:border-amber-600/50 shadow-sm space-y-3.5">
+                {mlOutcome.suggestedName && <div>
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Possible match</p>
+                  <h2 className="text-lg font-bold">{mlOutcome.suggestedName}</h2>
+                </div>}
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                     <Cpu className="w-4 h-4" /> On-Device ML &amp; OCR Match
@@ -527,7 +452,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   )}
 
                   <p className="pt-1.5 border-t border-slate-200 dark:border-slate-800 text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
-                    {mlOutcome.mlSummary.honestNote}
+                    {mlOutcome.needsMoreInfoReason || mlOutcome.mlSummary.honestNote}
                   </p>
                 </div>
 
@@ -545,10 +470,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                           className="w-full p-3 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 flex items-center justify-between text-left transition-colors min-h-[48px]"
                         >
                           <div className="min-w-0 pr-2">
-                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white break-words">
                               {cand.productName}
                             </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
+                              {cand.netQuantity && !cand.productName.includes(cand.netQuantity) ? cand.netQuantity+' · ' : ''}
                               {cand.brand} · {cand.category}
                             </p>
                           </div>
@@ -559,6 +485,9 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   </div>
                 )}
 
+                {!mlOutcome.ocrRawText && <p className="text-sm">
+                  No clear text detected. Try a close-up of the label in even light, or type the product name in the note above and analyze again.
+                </p>}
                 {mlOutcome.ocrRawText && (
                   <div className="space-y-1.5">
                     <button
@@ -570,9 +499,15 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                       <span>{showOcrText ? 'Hide Extracted OCR Text' : 'View Extracted OCR Text'}</span>
                     </button>
                     {showOcrText && (
-                      <pre className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 whitespace-pre-wrap max-h-28 overflow-y-auto font-mono">
-                        {mlOutcome.ocrRawText}
-                      </pre>
+                      <ol className="divide-y divide-slate-200 dark:divide-slate-700 text-sm">
+                        {(mlOutcome.lines ?? mlOutcome.ocrRawText.split('\n').map(text=>({text,confidence:100}))).map((line,i)=>(
+                          <li key={i} className="flex gap-3 py-2 items-baseline">
+                            <span className="text-xs text-slate-500 tabular-nums">{i+1}</span>
+                            <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">{line.text}</span>
+                            {line.confidence<85 && <small className="text-amber-700 dark:text-amber-300">Check text</small>}
+                          </li>
+                        ))}
+                      </ol>
                     )}
                   </div>
                 )}
@@ -586,17 +521,6 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     <Barcode className="w-4 h-4" />
                     <span>Scan Barcode</span>
                   </button>
-                  {isOnline && (
-                    <button
-                      type="button"
-                      onClick={() => void runCloudFallback()}
-                      disabled={analyzing}
-                      className="flex-1 h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5"
-                    >
-                      <Globe className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>Online Fallback</span>
-                    </button>
-                  )}
                 </div>
               </div>
             )}
@@ -608,7 +532,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   Prefer instant barcode scanning?
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Scan any packaged food barcode for instant lookup from the 50,200+ offline database.
+                  {t.instantFoodDesc}
                 </p>
               </div>
               <button

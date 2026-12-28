@@ -1,3 +1,4 @@
+import {darkPalette} from '../context/ThemeContext';
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -54,7 +55,11 @@ export const Header: React.FC<HeaderProps> = ({
           className="flex items-center gap-2 sm:gap-2.5 text-left focus:outline-none group flex-shrink-0 min-h-[44px]"
         >
           <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center shadow-sm group-hover:bg-emerald-700 transition-colors">
-            <Scan className="w-5 h-5 text-white" />
+            <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M3 10V7Q3 3 7 3H10 M22 3H25Q29 3 29 7V10 M3 22V25Q3 29 7 29H10 M22 29H25Q29 29 29 25V22"/>
+              <path fill="#dcf7a1" stroke="none" d="M9 20Q6 10 23 8Q25 25 12 22L20 12Z"/>
+              <path d="M9 24L16 16"/>
+            </svg>
           </div>
           <span className="text-[15px] sm:text-lg font-extrabold font-['Outfit'] tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
             {t.appName}
@@ -114,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
             title={t.toggleTheme}
             aria-label={t.toggleTheme}
           >
-            {theme === 'dark' ? (
+            {darkPalette(theme) ? (
               <Sun className="w-4 h-4 text-amber-400" />
             ) : (
               <Moon className="w-4 h-4 text-slate-700" />

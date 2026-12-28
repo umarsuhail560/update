@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { useTheme } from './ThemeContext';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { FoodScan } from '../types';
 import { LANGUAGE_META, SupportedLanguage, Translations, translateRiskLevel } from '../i18n/translations';
@@ -8,12 +11,8 @@ export interface AIVoiceOption {
   label: string;
 }
 
-export const AI_VOICES: AIVoiceOption[] = [
-  { id: 'ai:Kore', name: 'Kore', label: 'Kore — Warm & Clear' },
-  { id: 'ai:Zephyr', name: 'Zephyr', label: 'Zephyr — Gentle & Calm' },
-  { id: 'ai:Puck', name: 'Puck', label: 'Puck — Friendly & Bright' },
-  { id: 'ai:Charon', name: 'Charon', label: 'Charon — Deep & Steady' },
-  { id: 'ai:Fenrir', name: 'Fenrir', label: 'Fenrir — Strong & Crisp' },
+export const AUTO_VOICES: AIVoiceOption[] = [
+  {id:'auto',name:'Auto',label:'Auto'}
 ];
 
 interface SpeechContextType {
@@ -36,7 +35,8 @@ const RATE_STORAGE_KEY = 'nutriscan_voice_rate';
 
 export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedVoiceId, setSelectedVoiceIdState] = useState<string>(() => {
-    return localStorage.getItem(VOICE_STORAGE_KEY) || 'ai:Kore';
+    const saved = localStorage.getItem(VOICE_STORAGE_KEY);
+    return saved?.startsWith('browser:') ? saved : 'auto';
   });
   const [speechRate, setSpeechRateState] = useState<number>(() => {
     const raw = localStorage.getItem(RATE_STORAGE_KEY);
@@ -47,15 +47,23 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState<boolean>(false);
 
+  const {language: currentLanguage} = useTheme();
+  const native = Capacitor.isNativePlatform();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const speechSessionRef = useRef<number>(0);
 
   useEffect(() => {
+    if (native) {
+      void TextToSpeech.getSupportedVoices().then(({voices}) => {
+        setDeviceVoices(voices.map((v,i)=>({...v, voiceURI:String(i)})).filter(v=>v.localService));
+      }).catch(()=>setDeviceVoices([]));
+      return;
+    }
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     const loadVoices = () => {
       const list = window.speechSynthesis.getVoices() || [];
-      setDeviceVoices(list);
+      setDeviceVoices(list.filter(v=>v.localService));
     };
 
     loadVoices();
@@ -80,6 +88,7 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const stop = () => {
     speechSessionRef.current += 1;
+    if(native) void TextToSpeech.stop().catch(()=>{});
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -102,11 +111,10 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     window.speechSynthesis.cancel();
 
     const langCode = LANGUAGE_META[language]?.code || 'en';
-    const voices = window.speechSynthesis.getVoices();
+    const voices = deviceVoices;
     const chosenVoice =
-      (voiceURI ? voices.find((v) => v.voiceURI === voiceURI) : undefined) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(langCode)) ||
-      voices[0];
+      (voiceURI ? voices.find((v) => v.voiceURI === voiceURI && v.lang.toLowerCase().startsWith(langCode)) : undefined) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(langCode));
 
     // Split into sentences so Chrome does not truncate long utterances
     const sentences = text
@@ -155,65 +163,32 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!text.trim()) return;
     stop();
 
-    const sessionId = ++speechSessionRef.current;
-
-    if (selectedVoiceId.startsWith('browser:')) {
-      const uri = selectedVoiceId.slice('browser:'.length);
-      speakWithBrowser(text, language, uri);
+    const session = ++speechSessionRef.current;
+    const code = LANGUAGE_META[language].code.toLowerCase().split('-')[0];
+    const matching = deviceVoices.filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===code);
+    const voice = matching.find(v=>'browser:'+v.voiceURI === selectedVoiceId) || matching[0];
+    if (!native) {
+      speakWithBrowser(text,language,voice?.voiceURI);
       return;
     }
-
-    // AI Neural Voice via /api/tts
-    const voiceName = selectedVoiceId.startsWith('ai:') ? selectedVoiceId.slice(3) : 'Kore';
-    setIsLoadingAudio(true);
-
+    setIsSpeaking(true);
     try {
-      const res = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, voiceName, language }),
-      });
-
-      if (speechSessionRef.current !== sessionId) return;
-
-      if (!res.ok) {
-        throw new Error('TTS service unavailable');
-      }
-
-      const data = await res.json();
-      if (data.useBrowserTTS || !data.audioBase64) {
-        setIsLoadingAudio(false);
-        speakWithBrowser(text, language);
-        return;
-      }
-
-      const audio = new Audio(`data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`);
-      audio.playbackRate = speechRate;
-      audioRef.current = audio;
-
-      audio.onended = () => {
-        if (speechSessionRef.current === sessionId) {
-          setIsSpeaking(false);
-          audioRef.current = null;
-        }
-      };
-      audio.onerror = () => {
-        if (speechSessionRef.current === sessionId) {
-          setIsSpeaking(false);
-          audioRef.current = null;
-        }
-      };
-
-      setIsLoadingAudio(false);
-      setIsSpeaking(true);
-      await audio.play();
+      if (!voice) throw new Error('Missing language');
+      await TextToSpeech.speak({text,lang:voice.lang,voice:Number(voice.voiceURI),rate:speechRate});
     } catch {
-      if (speechSessionRef.current !== sessionId) return;
-      setIsLoadingAudio(false);
-      // Seamless fallback to browser SpeechSynthesis
-      speakWithBrowser(text, language);
+      if (session === speechSessionRef.current) window.alert('Install an offline text-to-speech voice for '+language+' in Android settings.');
+    } finally {
+      if (session === speechSessionRef.current) setIsSpeaking(false);
     }
   };
+
+  useEffect(()=>{
+    stop();
+    const code = LANGUAGE_META[currentLanguage].code.split('-')[0];
+    if (deviceVoices.length && !deviceVoices.some(v=>'browser:'+v.voiceURI===selectedVoiceId && v.lang.startsWith(code))) {
+      setSelectedVoiceId('auto');
+    }
+  },[currentLanguage,deviceVoices]);
 
   useEffect(() => {
     return () => {
@@ -236,12 +211,7 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return [
           `Resultado de análisis para ${scan.productName}${brandPart ? ` de ${brandPart}` : ''}.`,
           `Obtuvo una puntuación de salud de ${scan.healthScore} sobre 100, calificación ${scan.grade}, clasificado como ${riskText}.`,
-          scan.summary,
           `Por cada ${serving}, contiene ${scan.calories} de calorías, ${scan.protein} de proteína, ${scan.sugar} de azúcar, ${scan.fat} de grasa y ${scan.salt} de sal.`,
-          warningsText ? `Advertencias importantes: ${warningsText}.` : '',
-          elderlySuitability ? `Para personas mayores: ${elderlySuitability}.` : '',
-          diabeticSuitability ? `Para personas con diabetes: ${diabeticSuitability}.` : '',
-          scan.dailyAdvice || '',
         ]
           .filter(Boolean)
           .join(' ');
@@ -250,12 +220,7 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return [
           `Voici l'analyse santé pour ${scan.productName}${brandPart ? ` de ${brandPart}` : ''}.`,
           `Ce produit obtient un score de ${scan.healthScore} sur 100, note ${scan.grade}, niveau ${riskText}.`,
-          scan.summary,
           `Pour ${serving}, il contient ${scan.calories} de calories, ${scan.protein} de protéines, ${scan.sugar} de sucre, ${scan.fat} de lipides et ${scan.salt} de sel.`,
-          warningsText ? `Avertissements : ${warningsText}.` : '',
-          elderlySuitability ? `Pour les personnes âgées : ${elderlySuitability}.` : '',
-          diabeticSuitability ? `Pour les personnes diabétiques : ${diabeticSuitability}.` : '',
-          scan.dailyAdvice || '',
         ]
           .filter(Boolean)
           .join(' ');
@@ -264,12 +229,7 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return [
           `Hier ist das Gesundheitsergebnis für ${scan.productName}${brandPart ? ` von ${brandPart}` : ''}.`,
           `Das Produkt erreicht ${scan.healthScore} von 100 Punkten, Note ${scan.grade}, Bewertung: ${riskText}.`,
-          scan.summary,
           `Pro ${serving} enthält es ${scan.calories} Kalorien, ${scan.protein} Eiweiß, ${scan.sugar} Zucker, ${scan.fat} Fett und ${scan.salt} Salz.`,
-          warningsText ? `Wichtige Hinweise: ${warningsText}.` : '',
-          elderlySuitability ? `Für Senioren: ${elderlySuitability}.` : '',
-          diabeticSuitability ? `Für Diabetiker: ${diabeticSuitability}.` : '',
-          scan.dailyAdvice || '',
         ]
           .filter(Boolean)
           .join(' ');
@@ -278,12 +238,7 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return [
           `${scan.productName}${brandPart ? ` (${brandPart})` : ''} का स्वास्थ्य विश्लेषण यहाँ है।`,
           `इसका हेल्थ स्कोर 100 में से ${scan.healthScore} है, ग्रेड ${scan.grade}, और श्रेणी ${riskText} है।`,
-          scan.summary,
           `प्रति ${serving} में ${scan.calories} कैलोरी, ${scan.protein} प्रोटीन, ${scan.sugar} चीनी, ${scan.fat} वसा और ${scan.salt} नमक है।`,
-          warningsText ? `मुख्य चेतावनी: ${warningsText}।` : '',
-          elderlySuitability ? `बुजुर्गों के लिए सलाह: ${elderlySuitability}।` : '',
-          diabeticSuitability ? `मधुमेह रोगियों के लिए: ${diabeticSuitability}।` : '',
-          scan.dailyAdvice || '',
         ]
           .filter(Boolean)
           .join(' ');
@@ -292,12 +247,7 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return [
           `إليك التحليل الصحي لمنتج ${scan.productName}${brandPart ? ` من ${brandPart}` : ''}.`,
           `حصل المنتج على درجة صحة ${scan.healthScore} من 100، بتقييم ${scan.grade}، ومستوى ${riskText}.`,
-          scan.summary,
           `لكل ${serving}، يحتوي على ${scan.calories} سعرات حرارية، و${scan.protein} بروتين، و${scan.sugar} سكر، و${scan.fat} دهون، و${scan.salt} ملح.`,
-          warningsText ? `تحذيرات مهمة: ${warningsText}.` : '',
-          elderlySuitability ? `لكبار السن: ${elderlySuitability}.` : '',
-          diabeticSuitability ? `لمرضى السكري: ${diabeticSuitability}.` : '',
-          scan.dailyAdvice || '',
         ]
           .filter(Boolean)
           .join(' ');
@@ -325,7 +275,7 @@ export const SpeechProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSelectedVoiceId,
         speechRate,
         setSpeechRate,
-        deviceVoices,
+        deviceVoices: deviceVoices.filter(v=>v.lang.toLowerCase().startsWith(LANGUAGE_META[currentLanguage].code.split('-')[0])),
         isSpeaking,
         isLoadingAudio,
         speak,

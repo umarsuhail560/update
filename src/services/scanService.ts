@@ -1,6 +1,6 @@
 import {
   collection,
-  addDoc,
+  setDoc, onSnapshot, getDocsFromCache, waitForPendingWrites,
   getDocs,
   query,
   where,
@@ -11,8 +11,6 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { CatalogProduct, FoodScan } from '../types';
 import {
-  clearPendingSyncItem,
-  getPendingSyncItems,
   lookupProductByBarcodeOffline,
   searchProductsOffline,
   upsertCatalogProduct,
@@ -44,7 +42,8 @@ function setLocalScans(userId: string, scans: FoodScan[]) {
   try {
     localStorage.setItem(getStorageKey(userId), JSON.stringify(scans));
   } catch (err) {
-    console.warn('Failed to write local scans:', err);
+    const lean = scans.map(scan=>scan.imageUrl?.startsWith('data:') ? {...scan,imageUrl:''} : scan);
+    localStorage.setItem(getStorageKey(userId), JSON.stringify(lean));
   }
 }
 
@@ -85,197 +84,50 @@ function sanitizeScanForCloud(scan: Omit<FoodScan, 'id'>): Record<string, any> {
   return copy;
 }
 
-// Firestore & Backend Scan Operations (Offline-Capable)
-export async function saveScanToFirestore(scan: Omit<FoodScan, 'id'>, userId: string): Promise<FoodScan> {
-  const newScanData: Omit<FoodScan, 'id'> = {
-    ...scan,
-    userId,
-    createdAt: scan.createdAt || new Date().toISOString(),
-  };
-
-  if (!userId || userId === 'guest') {
-    return saveLocalScan({ ...newScanData, id: `guest_${Date.now()}` }, 'guest');
-  }
-
-  // Always cache locally first so history is accessible offline
-  const localId = `local_${Date.now()}`;
-  const localSaved = saveLocalScan({ ...newScanData, id: localId }, userId);
-
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return localSaved;
-  }
-
-  if (isFirebaseSignedInForUser(userId)) {
-    try {
-      const docRef = await addDoc(collection(db, 'scans'), sanitizeScanForCloud(newScanData));
-      const synced = { ...newScanData, id: docRef.id };
-      const withoutTemp = getLocalScans(userId).filter((s) => s.id !== localId);
-      setLocalScans(userId, [synced, ...withoutTemp]);
-      return synced;
-    } catch (err) {
-      console.warn('Firestore write failed, kept in local offline storage:', err);
-      try {
-        handleFirestoreError(err, OperationType.CREATE, 'scans');
-      } catch {
-        // fallback returned below
-      }
-      return localSaved;
-    }
-  }
-
-  // Local email-authenticated user: persist to backend + localStorage
-  try {
-    const res = await fetch(`/api/user-data/${encodeURIComponent(userId)}/scans`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(sanitizeScanForCloud(newScanData)),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.scan) {
-        const synced = { ...newScanData, ...data.scan } as FoodScan;
-        const withoutTemp = getLocalScans(userId).filter((s) => s.id !== localId);
-        setLocalScans(userId, [synced, ...withoutTemp]);
-        return synced;
-      }
-    }
-  } catch (err) {
-    console.warn('Backend scan save failed, kept in local offline storage:', err);
-  }
-  return localSaved;
+function requireOwner(uid:string) {
+  if (!isFirebaseSignedInForUser(uid) || !auth.currentUser?.emailVerified) throw new Error('Please sign in again.');
 }
-
-export async function fetchUserScans(userId: string): Promise<FoodScan[]> {
-  if (!userId || userId === 'guest') {
-    return getLocalScans('guest').sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-  }
-
-  const localScans = getLocalScans(userId);
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return localScans.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }
-
-  if (isFirebaseSignedInForUser(userId)) {
-    try {
-      const q = query(collection(db, 'scans'), where('userId', '==', userId));
-      const snapshot = await getDocs(q);
-      const merged = new Map<string, FoodScan>();
-      for (const ls of localScans) {
-        if (ls.id?.startsWith('local_')) merged.set(ls.id, ls);
-      }
-      snapshot.forEach((docSnap) => {
-        merged.set(docSnap.id, { id: docSnap.id, ...(docSnap.data() as Omit<FoodScan, 'id'>) });
-      });
-      const result = Array.from(merged.values()).sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-      setLocalScans(userId, result);
-      return result;
-    } catch (err) {
-      console.warn('Firestore read failed, falling back to local cache:', err);
-      try {
-        handleFirestoreError(err, OperationType.LIST, 'scans');
-      } catch {
-        // fallback below
-      }
-      return localScans.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    }
-  }
-
-  try {
-    const res = await fetch(`/api/user-data/${encodeURIComponent(userId)}/scans`);
-    if (res.ok) {
-      const data = await res.json();
-      const serverScans: FoodScan[] = Array.isArray(data.scans) ? data.scans : [];
-      if (serverScans.length > 0) {
-        const merged = new Map<string, FoodScan>();
-        for (const s of serverScans) merged.set(s.id || s.createdAt, s);
-        for (const ls of localScans) {
-          if (ls.id?.startsWith('local_') && !merged.has(ls.id)) merged.set(ls.id, ls);
-        }
-        const sorted = Array.from(merged.values()).sort(
-          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-        setLocalScans(userId, sorted);
-        return sorted;
-      }
-    }
-  } catch {
-    // use local fallback
-  }
-  return localScans.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+function scanQuery(uid:string) {
+  requireOwner(uid);
+  return query(collection(db,'scans'),where('userId','==',uid));
 }
-
-export async function toggleFavoriteScan(scanId: string, isFavorite: boolean, userId: string): Promise<void> {
-  updateLocalScanFavorite(scanId, isFavorite, userId || 'guest');
-
-  if (!userId || userId === 'guest' || scanId.startsWith('local_') || scanId.startsWith('guest_')) {
-    return;
-  }
-
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return;
-  }
-
-  if (isFirebaseSignedInForUser(userId)) {
-    const path = `scans/${scanId}`;
-    try {
-      const scanRef = doc(db, 'scans', scanId);
-      await updateDoc(scanRef, { isFavorite });
-      return;
-    } catch (err) {
-      console.warn('Firestore toggle favorite failed, kept locally:', err);
-      try {
-        handleFirestoreError(err, OperationType.UPDATE, path);
-      } catch {
-        // kept locally
-      }
-      return;
-    }
-  }
-
-  fetch(`/api/user-data/${encodeURIComponent(userId)}/scans/${encodeURIComponent(scanId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ isFavorite }),
-  }).catch(() => {});
+function toScans(snapshot:import('firebase/firestore').QuerySnapshot) {
+  return snapshot.docs.map(row => ({...row.data(),id:row.id} as FoodScan))
+    .sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
 }
-
-export async function deleteScanFromFirestore(scanId: string, userId: string): Promise<void> {
-  deleteLocalScan(scanId, userId || 'guest');
-
-  if (!userId || userId === 'guest' || scanId.startsWith('local_') || scanId.startsWith('guest_')) {
-    return;
-  }
-
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return;
-  }
-
-  if (isFirebaseSignedInForUser(userId)) {
-    const path = `scans/${scanId}`;
-    try {
-      const scanRef = doc(db, 'scans', scanId);
-      await deleteDoc(scanRef);
-      return;
-    } catch (err) {
-      console.warn('Firestore delete failed:', err);
-      try {
-        handleFirestoreError(err, OperationType.DELETE, path);
-      } catch {
-        // deleted locally
-      }
-      return;
-    }
-  }
-
-  fetch(`/api/user-data/${encodeURIComponent(userId)}/scans/${encodeURIComponent(scanId)}`, {
-    method: 'DELETE',
-  }).catch(() => {});
+function reportSyncFailure() {
+  window.dispatchEvent(new Event('scan-sync-error'));
 }
-
+export function watchScans(uid:string, receive:(items:FoodScan[])=>void) {
+  if (uid === 'guest') {
+    receive(getLocalScans());
+    return () => {};
+  }
+  return onSnapshot(scanQuery(uid), snapshot=>receive(toScans(snapshot)), reportSyncFailure);
+}
+export async function saveScanToFirestore(scan:Omit<FoodScan,'id'>, userId:string):Promise<FoodScan> {
+  const data = {...scan,userId,createdAt:scan.createdAt || new Date().toISOString()};
+  if (userId === 'guest') return saveLocalScan({...data,id:crypto.randomUUID()});
+  requireOwner(userId);
+  const ref = doc(collection(db,'scans'));
+  void setDoc(ref,sanitizeScanForCloud(data)).catch(reportSyncFailure);
+  return {...data,id:ref.id};
+}
+export async function fetchUserScans(uid:string) {
+  if (uid === 'guest') return getLocalScans();
+  const q = scanQuery(uid);
+  return toScans(await (navigator.onLine ? getDocs(q) : getDocsFromCache(q)));
+}
+export async function toggleFavoriteScan(id:string,isFavorite:boolean,uid:string) {
+  if (uid === 'guest') return updateLocalScanFavorite(id,isFavorite);
+  requireOwner(uid);
+  void updateDoc(doc(db,'scans',id),{isFavorite}).catch(reportSyncFailure);
+}
+export async function deleteScanFromFirestore(id:string,uid:string) {
+  if (uid === 'guest') return deleteLocalScan(id);
+  requireOwner(uid);
+  void deleteDoc(doc(db,'scans',id)).catch(reportSyncFailure);
+}
 function getActiveAnalysisPreferences() {
   const language =
     (typeof localStorage !== 'undefined' ? localStorage.getItem('nutriscan_lang') : null) || 'English';
@@ -439,32 +291,6 @@ export async function analyzeImageOfflineFirst(
   });
 }
 
-export async function analyzeImageWithAI(imageBase64: string, mimeType = 'image/jpeg', userPrompt?: string) {
-  const outcome = await analyzeImageOfflineFirst(imageBase64, 'guest', userPrompt);
-  if (outcome.scan) {
-    return outcome.scan;
-  }
-  const response = await fetch('/api/analyze-image', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      imageBase64,
-      mimeType,
-      userPrompt,
-      ...getActiveAnalysisPreferences(),
-    }),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || result.requiresClientOCR || !result.data) {
-    throw new Error(
-      result.message ||
-        outcome.needsMoreInfoReason ||
-        'Could not identify product from image. Try scanning the barcode or taking a sharp Nutrition Facts & Ingredients label photo.'
-    );
-  }
-  return result.data;
-}
-
 export interface SearchProductSummary {
   productName: string;
   brand: string;
@@ -486,9 +312,10 @@ export interface SearchProductSummary {
  */
 export async function searchProductsOfflineFirst(
   queryStr: string,
-  categoryFilter = 'All'
+  categoryFilter = 'All',
+  offset = 0
 ): Promise<SearchProductSummary[]> {
-  const localHits = await searchProductsOffline(queryStr, categoryFilter, 60);
+  const localHits = await searchProductsOffline(queryStr, categoryFilter, 60, offset);
   const mappedLocal: SearchProductSummary[] = localHits.map((p) => {
     const scoreQuick = buildOfflineScanFromProduct(p, { userId: 'guest' });
     return {
@@ -510,13 +337,13 @@ export async function searchProductsOfflineFirst(
 
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
   const trimmed = queryStr.trim();
-  if (!isOnline || trimmed.length < 2 || mappedLocal.length >= 2) {
+  if (!isOnline || trimmed.length < 2 || mappedLocal.length || (categoryFilter && categoryFilter !== 'All')) {
     return mappedLocal;
   }
 
   const queryTokens = trimmed
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
     .split(/\s+/)
     .filter((t) => t.length >= 2);
@@ -539,8 +366,9 @@ export async function searchProductsOfflineFirst(
           const nameRaw = String(p.product_name || p.product_name_en || '').trim();
           const brandRaw = String(p.brands || '').trim();
           if (!code || !nameRaw || seenBarcodes.has(code)) continue;
-          const hay = `${nameRaw} ${brandRaw}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-          if (queryTokens.length > 0 && !queryTokens.every((t) => hay.includes(t))) continue;
+          const hay = `${nameRaw} ${brandRaw}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
+          const words = new Set(hay.split(' '));
+          if (!queryTokens.length || !queryTokens.every(t=>words.has(t))) continue;
           seenBarcodes.add(code);
           mappedLocal.push({
             productName: nameRaw,
@@ -787,70 +615,11 @@ export async function askProductQuestionWithAI(scan: FoodScan, question: string)
 }
 
 /**
- * Syncs queued user-submitted products and pending local scans when the device regains internet connectivity.
+ * Wait for pending account changes to reach Firestore.
  */
-export async function syncOfflineData(userId?: string): Promise<{ syncedProducts: number; syncedScans: number }> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return { syncedProducts: 0, syncedScans: 0 };
+export async function syncOfflineData(uid?:string) {
+  if (uid && uid !== 'guest' && navigator.onLine) {
+    requireOwner(uid);
+    await waitForPendingWrites(db);
   }
-
-  let syncedProducts = 0;
-  let syncedScans = 0;
-
-  try {
-    const pending = await getPendingSyncItems();
-    for (const item of pending) {
-      if (item.type === 'upsert_product' && item.payload) {
-        const res = await fetch('/api/catalog/contribute', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ product: item.payload }),
-        });
-        if (res.ok) {
-          await clearPendingSyncItem(item.queueId);
-          syncedProducts++;
-        }
-      }
-    }
-  } catch {
-    // retry on next online event
-  }
-
-  if (userId && userId !== 'guest') {
-    const localScans = getLocalScans(userId);
-    const unsynced = localScans.filter((s) => s.id?.startsWith('local_'));
-    for (const scan of unsynced) {
-      try {
-        const { id: tempId, ...rest } = scan;
-        if (isFirebaseSignedInForUser(userId)) {
-          const docRef = await addDoc(collection(db, 'scans'), sanitizeScanForCloud(rest));
-          const updatedList = getLocalScans(userId).map((s) =>
-            s.id === tempId ? { ...s, id: docRef.id } : s
-          );
-          setLocalScans(userId, updatedList);
-          syncedScans++;
-        } else {
-          const res = await fetch(`/api/user-data/${encodeURIComponent(userId)}/scans`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(sanitizeScanForCloud(rest)),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.scan) {
-              const updatedList = getLocalScans(userId).map((s) =>
-                s.id === tempId ? { ...s, id: data.scan.id } : s
-              );
-              setLocalScans(userId, updatedList);
-              syncedScans++;
-            }
-          }
-        }
-      } catch {
-        // stop/retry later
-      }
-    }
-  }
-
-  return { syncedProducts, syncedScans };
 }

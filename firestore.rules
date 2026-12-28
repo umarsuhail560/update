@@ -20,7 +20,7 @@ service cloud.firestore {
     }
 
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email_verified == true;
     }
 
     function isOwner(userId) {
@@ -91,11 +91,11 @@ service cloud.firestore {
 
     // User profiles collection (PII isolated to Owner or Admin)
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isOwner(userId) || isAdmin();
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
       allow create: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) && incoming().uid == userId;
       allow update: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) && incoming().uid == existing().uid;
-      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) && isOwner(userId);
     }
 
     // Scans collection

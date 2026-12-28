@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { FoodScan } from '../types';
-import { fetchUserScans, deleteScanFromFirestore, toggleFavoriteScan } from '../services/scanService';
+import { watchScans, fetchUserScans, deleteScanFromFirestore, toggleFavoriteScan } from '../services/scanService';
 import { translateRiskLevel } from '../i18n/translations';
 import {
   Search,
@@ -35,13 +35,11 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onSelectScan, initialF
 
   useEffect(() => {
     const nextFilter = initialFilter || location.state?.filter;
-    if (nextFilter) {
-      setFilterMode(nextFilter);
-    }
+    setFilterMode(nextFilter || 'all');
   }, [initialFilter, location.state?.filter]);
 
   useEffect(() => {
-    loadScans();
+    return watchScans(userProfile?.uid || 'guest', items => {setScans(items); setLoading(false)});
   }, [userProfile?.uid]);
 
   const loadScans = async () => {

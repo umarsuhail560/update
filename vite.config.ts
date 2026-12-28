@@ -13,9 +13,9 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         manifest: false,
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json,wasm,gz}'],
+          globPatterns: ['line-ocr/*','models/mobilenet/*','models/package-vectors-*.bin','**/*.{js,css,html,ico,png,svg,woff,woff2,json,wasm,gz}'],
           globIgnores: ['**/products-catalog.json', '**/data/shards/*.json'],
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 13 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

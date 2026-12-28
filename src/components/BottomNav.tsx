@@ -38,9 +38,9 @@ export const BottomNav: React.FC = () => {
                 key={item.path}
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
-                onClick={() => navigate(item.path)}
+                onClick={() => isActive && location.pathname === item.path ? window.scrollTo({top:0,behavior:"smooth"}) : navigate(item.path)}
                 aria-label={item.label}
-                className="flex flex-col items-center justify-center min-h-[50px] py-1 focus:outline-none group"
+                className="scan-tab flex flex-col items-center justify-center min-h-[50px] py-1 focus:outline-none group"
               >
                 <div
                   className={`w-12 h-9 rounded-xl flex items-center justify-center transition-all shadow-sm ${
@@ -63,7 +63,7 @@ export const BottomNav: React.FC = () => {
               key={item.path}
               type="button"
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => navigate(item.path)}
+              onClick={() => isActive && location.pathname === item.path ? window.scrollTo({top:0,behavior:"smooth"}) : navigate(item.path)}
               className={`relative flex flex-col items-center justify-center min-h-[50px] py-1 px-1 rounded-xl transition-colors ${
                 isActive
                   ? 'text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-50/60 dark:bg-emerald-500/10'

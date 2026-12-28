@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-nutriscanai-0e62bc95-f59b-4c98-ac86-0500fe7e60a4",
+      "rules": "firestore.rules"
+    }
+  ]
+}

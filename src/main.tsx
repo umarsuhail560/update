@@ -1,3 +1,4 @@
+import {Capacitor} from '@capacitor/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
@@ -5,7 +6,7 @@ import App from './App.tsx';
 import './index.css';
 
 // Register VitePWA Service Worker (works in both production & dev when devOptions.enabled=true)
-if ('serviceWorker' in navigator) {
+if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
   registerSW({
     immediate: true,
     onOfflineReady() {

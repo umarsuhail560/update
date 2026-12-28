@@ -1,3 +1,4 @@
+import {Capacitor} from '@capacitor/core';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -27,7 +28,7 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [showInstallModal, setShowInstallModal] = useState(false);
 
   useEffect(() => {
-    const checkStandalone = () =>
+    const checkStandalone = () => Capacitor.isNativePlatform() ||
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
 

@@ -1,0 +1,10 @@
+{
+  "counts": {
+    "GB": 63070,
+    "US": 120000,
+    "DE": 91718,
+    "FR": 120000
+  },
+  "source": "https://github.com/codejetnet/food-data/releases/tag/data-20261019-7",
+  "license": "Open Food Facts ODbL 1.0 and USDA public domain"
+}

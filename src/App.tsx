@@ -1,5 +1,6 @@
+import {Capacitor} from '@capacitor/core';
 import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import { BrowserRouter, useLocation, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { PWAProvider, usePWAInstall } from './context/PWAContext';
@@ -15,7 +16,7 @@ import { Header } from './components/Header';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { BottomNav } from './components/BottomNav';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
-import { PWAInstallBanner } from './components/PWAInstallBanner';
+
 import { PWAInstallModal } from './components/PWAInstallButton';
 import { AdminPasscodeModal } from './components/AdminPasscodeModal';
 import { AddProductModal } from './components/AddProductModal';
@@ -34,6 +35,8 @@ import { AdminPage } from './pages/AdminPage';
 
 function AppContent() {
   const navigate = useNavigate();
+  const {pathname} = useLocation();
+  useEffect(()=>{window.scrollTo(0,0)},[pathname]);
   const { t } = useTheme();
   const { userProfile, updateUserStats } = useAuth();
   const { deferredPrompt, triggerInstallOrGuide } = usePWAInstall();
@@ -53,7 +56,7 @@ function AppContent() {
   const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
   const [unknownBarcodeMsg, setUnknownBarcodeMsg] = useState<string>('');
   const [addModalBarcode, setAddModalBarcode] = useState<string | null>(null);
-  const ACTIVE_SCAN_STORAGE_KEY = 'nutriscan_active_scan';
+  const ACTIVE_SCAN_STORAGE_KEY = 'nutriscan_active_scan_' + (userProfile?.uid || 'guest');
   const [currentScan, setCurrentScan] = useState<FoodScan | null>(() => {
     try {
       const raw = sessionStorage.getItem(ACTIVE_SCAN_STORAGE_KEY);
@@ -87,11 +90,11 @@ function AppContent() {
 
   useEffect(() => {
     const onOnline = () => {
-      void syncOfflineData(userProfile?.uid);
+      void syncOfflineData(userProfile?.uid).catch(() => window.dispatchEvent(new Event("scan-sync-error")));
     };
     window.addEventListener('online', onOnline);
     if (typeof navigator !== 'undefined' && navigator.onLine) {
-      void syncOfflineData(userProfile?.uid);
+      void syncOfflineData(userProfile?.uid).catch(() => window.dispatchEvent(new Event("scan-sync-error")));
     }
     return () => window.removeEventListener('online', onOnline);
   }, [userProfile?.uid]);
@@ -152,7 +155,7 @@ function AppContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col font-['Plus_Jakarta_Sans'] selection:bg-emerald-500 selection:text-white transition-colors">
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col app-shell selection:bg-emerald-500 selection:text-white transition-colors">
       <Header
         onOpenAuth={() => {
           setAuthNotice(null);
@@ -164,7 +167,7 @@ function AppContent() {
       />
 
       <OfflineIndicator />
-      <PWAInstallBanner />
+
       <PWAInstallModal />
 
       {toastMsg && (
@@ -269,7 +272,7 @@ function AppContent() {
               <DashboardPage
                 onOpenBarcodeScanner={() => setShowBarcodeModal(true)}
                 onSelectScan={handleSelectScan}
-                onOpenAdmin={() => setShowAdminPrompt(true)}
+                onOpenAdmin={Capacitor.isNativePlatform() ? undefined : () => setShowAdminPrompt(true)}
               />
             }
           />
@@ -322,7 +325,7 @@ function AppContent() {
           <Route
             path="/admin"
             element={
-              <AdminPage
+              Capacitor.isNativePlatform() ? <Navigate to="/" replace /> : <AdminPage
                 onExitAdmin={() => navigate('/')}
                 onWrongPasscode={openUserLoginOnWrongPasscode}
               />
@@ -333,7 +336,7 @@ function AppContent() {
             element={
               <AuthPage
                 onSuccess={() => navigate('/')}
-                onOpenAdmin={() => setShowAdminPrompt(true)}
+                onOpenAdmin={Capacitor.isNativePlatform() ? undefined : () => setShowAdminPrompt(true)}
                 noticeMessage={authNotice}
               />
             }
@@ -387,7 +390,7 @@ function AppContent() {
               setShowAuthModal(false);
               setAuthNotice(null);
             }}
-            onOpenAdmin={() => {
+            onOpenAdmin={Capacitor.isNativePlatform() ? undefined : () => {
               setShowAuthModal(false);
               setShowAdminPrompt(true);
             }}

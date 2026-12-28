@@ -4,6 +4,7 @@ export const FOOD_CATEGORIES: FoodCategory[] = [
   'Biscuits & Cookies',
   'Chips & Snacks',
   'Chocolates & Confectionery',
+  'Ice Cream & Frozen Desserts',
   'Milk & Dairy',
   'Juices & Beverages',
   'Noodles & Pasta',
@@ -78,6 +79,7 @@ export function getBarcodeVariants(rawBarcode: string): string[] {
 
 export function standardizeCategory(raw: string | string[] | undefined): FoodCategory {
   const text = (Array.isArray(raw) ? raw.join(' ') : raw || '').toLowerCase();
+  if (/\b(ice[ -]?cream|gelato|kulfi|frozen dessert|chocobar|popsicle)\b/.test(text)) return 'Ice Cream & Frozen Desserts';
   if (/protein[- ]bars?|energy[- ]bars?|nutrition[- ]bars?|granola[- ]bars?|cereal[- ]bars?|meal[- ]replacement/.test(text)) return 'Protein & Bars';
   if (/biscuit|cookie|cracker|wafer|rusk/.test(text)) return 'Biscuits & Cookies';
   if (/spread|jam|peanut butter|almond butter|hazelnut|honey|mayo|mayonnaise|dip|nutella/.test(text)) return 'Sauces & Spreads';

@@ -1,7 +1,9 @@
+import {extendedCount} from '../db/localFoodDb';
+import {themes,darkPalette} from '../context/ThemeContext';
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { AI_VOICES, useSpeech } from '../context/SpeechContext';
+import { AUTO_VOICES, useSpeech } from '../context/SpeechContext';
 import {
   fetchMyFeedback,
   getEffectiveSenderIdentity,
@@ -50,7 +52,7 @@ import {
 
 export const SettingsPage: React.FC = () => {
   const { userProfile, isGuest, isLocalEmailAuth, updateUserPreferences } = useAuth();
-  const { theme, toggleTheme, language, setLanguage, t } = useTheme();
+  const { theme, setTheme, toggleTheme, language, setLanguage, t } = useTheme();
   const {
     selectedVoiceId,
     setSelectedVoiceId,
@@ -82,7 +84,7 @@ export const SettingsPage: React.FC = () => {
   useEffect(() => {
     setDietary(getStoredDietaryPreferences());
     setAllergies(getStoredAllergyPreferences());
-  }, [userProfile?.uid]);
+  }, [userProfile?.uid, userProfile?.dietaryPreferences, userProfile?.allergyPreferences]);
 
   useEffect(() => {
     let active = true;
@@ -123,11 +125,11 @@ export const SettingsPage: React.FC = () => {
     setDbNotice(null);
     try {
       await ensureCatalogSeeded(true);
-      const syncRes = await syncOfflineData(userProfile?.uid);
+      await syncOfflineData(userProfile?.uid);
       const stats = await getLocalDbStats();
       setDbStats(stats);
       setDbNotice(
-        `Catalog verified (${stats.totalProducts.toLocaleString()} products). Synced ${syncRes.syncedProducts} new product(s) & ${syncRes.syncedScans} scan(s).`
+        `Catalog verified (${stats.totalProducts.toLocaleString()} products). Account changes sync automatically when connected.`
       );
     } catch {
       setDbNotice('Sync could not complete right now. Offline catalog remains ready.');
@@ -219,7 +221,7 @@ export const SettingsPage: React.FC = () => {
             {t.preferencesSettings}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage dietary alerts, offline food catalog, voice reading, and display preferences
+            {t.themeMode} · {t.languageLabel} · {t.voiceAccessibility}
           </p>
         </div>
       </div>
@@ -297,7 +299,7 @@ export const SettingsPage: React.FC = () => {
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0D1320]">
                   <span className="text-[11px] text-slate-500 block">Products</span>
                   <span className="text-base font-extrabold tabular-nums text-slate-900 dark:text-white font-['Outfit']">
-                    {dbStats ? dbStats.totalProducts.toLocaleString() : '—'}
+                    {dbStats ? (dbStats.totalProducts+extendedCount).toLocaleString() : '—'}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0D1320]">
@@ -307,16 +309,16 @@ export const SettingsPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0D1320]">
-                  <span className="text-[11px] text-slate-500 block">Pending Sync</span>
+                  <span className="text-[11px] text-slate-500 block">Local additions</span>
                   <span className="text-base font-extrabold tabular-nums text-amber-700 dark:text-amber-400 font-['Outfit']">
-                    {(dbStats?.pendingSyncCount ?? 0).toLocaleString()}
+                    {(dbStats?.userSubmittedCount ?? 0).toLocaleString()}
                   </span>
                 </div>
               </div>
 
               {dbStats && (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Engine: {dbStats.storageEngine} · Catalog v{dbStats.version} · User Submitted:{' '}
+                  Open Food Facts (ODbL 1.0) · USDA FoodData Central · CodeJetNet food-data · {dbStats.storageEngine} · Catalog v{dbStats.version} · User Submitted:{' '}
                   {dbStats.userSubmittedCount}
                 </p>
               )}
@@ -375,7 +377,7 @@ export const SettingsPage: React.FC = () => {
               <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                    {theme === 'dark' ? (
+                    {darkPalette(theme) ? (
                       <Moon className="w-4 h-4 text-indigo-400" />
                     ) : (
                       <Sun className="w-4 h-4 text-amber-500" />
@@ -384,7 +386,7 @@ export const SettingsPage: React.FC = () => {
                   <div>
                     <span className="text-sm font-bold text-slate-900 dark:text-white block">{t.themeMode}</span>
                     <span className="text-xs text-slate-500 dark:text-slate-400">
-                      {theme === 'dark' ? t.darkMode : t.lightMode}
+                      {darkPalette(theme) ? t.darkMode : t.lightMode}
                     </span>
                   </div>
                 </div>
@@ -395,6 +397,13 @@ export const SettingsPage: React.FC = () => {
                 >
                   {t.toggleTheme}
                 </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2" aria-label={t.themeMode}>
+                {themes.map((name,i) => <button key={name} onClick={()=>setTheme(name)}
+                  aria-pressed={theme===name} className="capitalize text-xs py-3 rounded-xl border border-slate-400/40 aria-pressed:ring-2 ring-emerald-500">
+                  <span className="block h-3 rounded-full mx-auto w-10 mb-2" style={{background:['#475569','#cbd5e1','#0891b2','#9333ea','#ea580c','#6366f1'][i]}}/>
+                  {name==='dark'?t.darkMode:name==='light'?t.lightMode:name}
+                </button>)}
               </div>
 
               <div className="space-y-2.5">
@@ -443,8 +452,8 @@ export const SettingsPage: React.FC = () => {
                   onChange={(e) => setSelectedVoiceId(e.target.value)}
                   className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 text-[15px] sm:text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 >
-                  <optgroup label={t.aiVoicesGroup}>
-                    {AI_VOICES.map((v) => (
+                  <optgroup label={t.languageLabel}>
+                    {AUTO_VOICES.map((v) => (
                       <option key={v.id} value={v.id}>
                         {v.label}
                       </option>

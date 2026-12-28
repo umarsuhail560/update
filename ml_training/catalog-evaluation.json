@@ -1,0 +1,62 @@
+{
+  "total": 36423,
+  "train": 29124,
+  "test": 7299,
+  "hits": 2727,
+  "confident": 1479,
+  "correct": 888,
+  "categories": [
+    [
+      "Sauces & Spreads",
+      3487
+    ],
+    [
+      "Juices & Beverages",
+      5489
+    ],
+    [
+      "Noodles & Pasta",
+      2721
+    ],
+    [
+      "Biscuits & Cookies",
+      4904
+    ],
+    [
+      "Milk & Dairy",
+      6661
+    ],
+    [
+      "Chips & Snacks",
+      2188
+    ],
+    [
+      "Breakfast Cereals",
+      4079
+    ],
+    [
+      "Chocolates & Confectionery",
+      1960
+    ],
+    [
+      "Protein & Bars",
+      1636
+    ],
+    [
+      "Condiments & Spices",
+      1502
+    ],
+    [
+      "Bread & Bakery",
+      846
+    ],
+    [
+      "Ice Cream & Frozen Desserts",
+      227
+    ],
+    [
+      "Pantry Staples",
+      723
+    ]
+  ]
+}

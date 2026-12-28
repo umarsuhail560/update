@@ -97,7 +97,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
           license: 'Community Contribution',
           verificationStatus: 'user_submitted',
         },
-        true
+        false
       );
 
       const scan = buildOfflineScanFromProduct(product, {
@@ -131,7 +131,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
             <div className="min-w-0">
               <h3 className="text-base font-bold font-['Outfit'] truncate">Add Product to Local Database</h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                Saved offline immediately in IndexedDB & synced when online
+                Product saved to this device. Sign in to sync your scan history.
               </p>
             </div>
           </div>
