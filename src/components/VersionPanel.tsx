@@ -117,6 +117,6 @@ export function VersionPanel({settings=false}:{settings?:boolean}) {
       <a href={store} className={action}>Open Google Play</a> :
       available ? <button className={action} onClick={apply}>Update now</button> :
       <button className={action} disabled={status==='checking'} onClick={()=>{setStatus('checking');setRetry(n=>n+1)}}>Check for updates</button>}
-    {direct && <p className="text-xs text-slate-200">Android test channel ? Open the downloaded APK and tap Update. <a href={releases} target="_blank" rel="noopener noreferrer" className="underline">All releases</a></p>}
+    {direct && <p className="text-xs text-slate-200">Android test channel · Open the downloaded APK and tap Update. <a href={releases} target="_blank" rel="noopener noreferrer" className="underline">All releases</a></p>}
   </section>;
 }

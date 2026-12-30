@@ -1,8 +1,9 @@
 {
-  "version": "1.5.0",
-  "code": 8,
+  "version": "1.5.1",
+  "code": 9,
   "playDistribution": false,
   "notes": [
+    "Back returns to the right product, search filters and catalog page.",
     "Explore the new dashboard and switch between nutrient cards and label details on your scan report.",
     "Check for Android test updates from Settings and download the next APK from GitHub.",
     "Clear stale scan matches and keep personal notes out of product names.",
