@@ -676,7 +676,8 @@ export async function catalogCategories() {
 export async function matchCatalogProductsByVisualAndText(
   tokens: string[],
   predictedCategory?: FoodCategory | null,
-  limit = 5
+  limit = 5,
+  categoryHint?: FoodCategory
 ): Promise<Array<{ product: CatalogProduct; confidence: number; matchReason: string }>> {
   await ensureCatalogSeeded();
   const index = await getSearchIndex();
@@ -686,7 +687,7 @@ export async function matchCatalogProductsByVisualAndText(
     return [];
   }
 
-  const ranked: Array<{ id: string; confidence: number; matchReason: string }> = [];
+  const ranked: Array<{ id: string; preferred: boolean; labelOverlap: number; confidence: number; matchReason: string }> = [];
 
   for (const item of index) {
     let score = 0;
@@ -738,13 +739,17 @@ export async function matchCatalogProductsByVisualAndText(
     if (score >= 0.42 && (brandHit || tokenHits >= 2 || (exactWordInName && item.nameWordList.length===1))) {
       ranked.push({
         id: item.id,
+        // Capped scores often tie for variants of the same brand. Prefer
+        // names that explain more of the printed words in the selected category.
+        labelOverlap: categoryHint ? tokenHits / (cleanTokens.length + item.nameWords.size) : 0,
+        preferred: !!categoryHint && item.category === categoryHint,
         confidence: Math.min(0.95, Math.round(score * 100) / 100),
         matchReason: reasons.join(' · '),
       });
     }
   }
 
-  ranked.sort((a, b) => b.confidence - a.confidence);
+  ranked.sort((a, b) => Number(b.preferred) - Number(a.preferred) || b.confidence - a.confidence || b.labelOverlap - a.labelOverlap);
   const top = ranked.slice(0, limit);
   const products = await getProductsByIds(top.map((t) => t.id));
   const productMap = new Map(products.map((p) => [p.id, p]));

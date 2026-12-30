@@ -2,7 +2,8 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { CatalogProduct, FoodScan, ScanMode } from '../types';
+import { FOOD_CATEGORIES } from '../utils/catalogUtils';
+import { CatalogProduct, FoodCategory, FoodScan, ScanMode } from '../types';
 import {
   analyzeImageOfflineFirst,
   saveScanToFirestore,
@@ -46,6 +47,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [cameraError, setCameraError] = useState<string | null>(null);
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [categoryHint, setCategoryHint] = useState<FoodCategory | ''>('');
   const [userPrompt, setUserPrompt] = useState<string>('');
   const [analyzing, setAnalyzing] = useState<boolean>(false);
   const [mlOutcome, setMlOutcome] = useState<OfflineImageAnalysisOutcome | null>(null);
@@ -176,7 +178,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
     try {
       const uid = userProfile?.uid || 'guest';
-      const outcome = await analyzeImageOfflineFirst(selectedImage, uid, userPrompt);
+      const outcome = await analyzeImageOfflineFirst(selectedImage, uid, userPrompt, categoryHint || undefined);
 
       if (outcome.scan) {
         await completeWithScan(outcome.scan);
@@ -355,6 +357,25 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
           {/* Action Controls & Analysis Drawer */}
           <div className="lg:col-span-5 space-y-4">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827] p-4 shadow-sm">
+              <label htmlFor="scan-category" className="block mb-2 text-sm font-bold">
+                Category <span className="font-normal text-slate-500 dark:text-slate-400">(optional)</span>
+              </label>
+              <select id="scan-category" value={categoryHint} disabled={analyzing}
+                onChange={event => {
+                  setCategoryHint(event.target.value as FoodCategory | '');
+                  setMlOutcome(null);
+                  setError(null);
+                }}
+                aria-describedby="category-help"
+                className="w-full min-w-0 h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-base focus:ring-2 focus:ring-emerald-500">
+                <option value="">Auto-detect</option>
+                {FOOD_CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}
+              </select>
+              <p id="category-help" className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                Choose a category to prioritize matching products when we read the label.
+              </p>
+            </div>
             {selectedImage ? (
               <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
                 <div>
@@ -421,7 +442,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0D1320] space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600 dark:text-slate-400">Predicted Category</span>
+                    <span className="text-slate-600 dark:text-slate-400">{categoryHint ? 'Selected category' : 'Predicted Category'}</span>
                     <span className="font-bold text-slate-900 dark:text-white">
                       {mlOutcome.mlSummary.predictedCategory || 'Uncertain'}
                       {mlOutcome.mlSummary.categoryConfidence > 0

@@ -238,6 +238,7 @@ export async function analyzeProductImageOffline(
     userAllergies?: string[];
     dietaryPreferences?: string[];
     userPrompt?: string;
+    categoryHint?: FoodCategory;
   }
 ): Promise<OfflineImageAnalysisOutcome> {
   const start = performance.now();
@@ -301,7 +302,7 @@ export async function analyzeProductImageOffline(
   }
   let oreoScore=-Infinity;
   let packageCategory:FoodCategory|null=null;
-  let catalogMatch:Promise<string|null>=Promise.resolve(null);
+  let catalogMatch:Promise<Awaited<ReturnType<typeof catalogVisualMatch>>|null>=Promise.resolve(null);
   let mobileNetPredictions: Array<{ className: string; probability: number }> = [];
   let visualCode: string | null = null;
   let modelUsed = 'MobileNet + label reader';
@@ -313,8 +314,9 @@ export async function analyzeProductImageOffline(
       const model = await getMobileNetModel();
       const result = await withTimeout<any>(model.classify(imgEl, 5), 15000, 'MobileNet classify');
       mobileNetPredictions = result.predictions;
-      packageCategory=visualCategory(result.features);
-      catalogMatch=catalogVisualMatch(result.features).catch(()=>null);
+      catalogMatch=catalogVisualMatch(result.features).catch(()=>({
+        code:null, category:visualCategory(result.features)
+      }));
       const norm=Math.hypot(...result.features);
       if(norm) oreoScore=oreoModel.bias+oreoModel.weights.reduce((sum,w,i)=>sum+w*result.features[i]/norm,0);
       try {
@@ -343,17 +345,20 @@ export async function analyzeProductImageOffline(
   }
 
   // Task A: Category classification
-  visualCode=(await catalogMatch) || visualCode;
+  const catalogResult=await catalogMatch;
+  visualCode=catalogResult?.code || visualCode;
+  packageCategory=catalogResult?.category ?? null;
   const usefulTokens=identityTokens([...(options.userPrompt?.split(/\s+/)||[]),...parsedOcr.keywords]);
-  const frozen=isFrozenLabel(ocrText);
+  const hint=options.categoryHint;
+  const frozen=!hint && isFrozenLabel(ocrText);
   const signals = inferCategoryFromSignals(
     mobileNetPredictions,
     usefulTokens.join(' ')
   );
   const genericOnly=!!ocrText && !usefulTokens.length && !visualCode;
-  const predictedCategory=frozen?'Ice Cream & Frozen Desserts':genericOnly?null:signals.predictedCategory || packageCategory;
-  const categoryConfidence=frozen||genericOnly?0:signals.categoryConfidence;
-  const topCategories=frozen||genericOnly?[]:signals.topCategories;
+  const predictedCategory=hint ? hint : frozen?'Ice Cream & Frozen Desserts':genericOnly?null:signals.predictedCategory || packageCategory;
+  const categoryConfidence=hint||frozen||genericOnly?0:signals.categoryConfidence;
+  const topCategories=hint||frozen||genericOnly?[]:signals.topCategories;
 
   // Task C: If OCR detected a valid printed barcode, perform exact lookup in IndexedDB
   if (parsedOcr.detectedBarcode) {
@@ -396,7 +401,7 @@ export async function analyzeProductImageOffline(
   const tokens = Array.from(new Set([...promptTokens, ...(parsedOcr.keywords || [])]));
   const oreoText=tokens.includes('oreo');
   const oreoHint=oreoText || (!frozen && !genericOnly && oreoScore>=1);
-  const matches = (await matchCatalogProductsByVisualAndText(tokens, predictedCategory, 6))
+  const matches = (await matchCatalogProductsByVisualAndText(tokens, predictedCategory, 6, hint))
     .filter(m=>!frozen || m.product.category==='Ice Cream & Frozen Desserts');
   const candidateProducts = matches.map((m) => m.product);
   if (visualCode) {
@@ -409,7 +414,9 @@ export async function analyzeProductImageOffline(
     }
   }
 
-  if (!frozen && oreoHint && parsedOcr.extractedNutrientCount < 3 &&
+  if (hint) candidateProducts.sort((a,b)=>Number(b.category===hint)-Number(a.category===hint));
+
+  if ((!hint || hint==='Biscuits & Cookies') && !frozen && oreoHint && parsedOcr.extractedNutrientCount < 3 &&
       (oreoText || !matches.length || matches[0].confidence<0.8 || /oreo/i.test(matches[0].product.productName))) {
     const chocolate=/\b(?:choco|chocolat[e]?)\s*(?:cr[eè]me|cream)\b/i.test(ocrText+' '+(options.userPrompt||''));
     const variants=await Promise.all(['7622202015366','8901233027555','7622300336738','7622201756789','7622210477439'].map(code=>lookupProductByBarcodeOffline(code)));
@@ -427,7 +434,7 @@ export async function analyzeProductImageOffline(
       }
     };
   }
-  if (matches.length > 0 && visualCode === matches[0].product.barcode &&
+  if (!hint && matches.length > 0 && visualCode === matches[0].product.barcode &&
       matches[0].confidence >= 0.8 && ocrConfidence >= 65 && matches[0].confidence - (matches[1]?.confidence || 0) >= 0.15) {
     const best = matches[0];
     const scan = buildOfflineScanFromProduct(best.product, {
@@ -516,7 +523,7 @@ export async function analyzeProductImageOffline(
   // Honest Category-Only Fallback: DO NOT fabricate product name or nutrition values!
   const categoryFallbackCandidates=candidateProducts.filter(p=>!frozen || p.category==='Ice Cream & Frozen Desserts');
 
-  const suggested = candidateProducts.find(p => p.barcode === visualCode);
+  const suggested = candidateProducts.find(p => p.barcode === visualCode && (!hint || p.category === hint));
   const mlSummary: MLPredictionSummary = {
     predictedCategory: predictedCategory || suggested?.category || null,
     categoryConfidence,
@@ -528,6 +535,10 @@ export async function analyzeProductImageOffline(
     modelUsed,
     honestNote: categoryFallbackCandidates.length===0
       ? 'No reliable catalog match. Scan the barcode or upload the nutrition panel to check this product.'
+      : hint && !candidateProducts.some(p=>p.category===hint)
+      ? 'No label matches in your selected category. Check these alternatives or try Auto-detect.'
+      : hint
+      ? 'Products in your selected category appear first. Check the name and pack size before choosing.'
       : suggested
       ? `Possible match — ${suggested.productName}. Check the flavor and pack size, then tap the matching product below or scan its barcode.`
       : predictedCategory

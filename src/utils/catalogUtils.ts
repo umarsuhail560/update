@@ -79,6 +79,8 @@ export function getBarcodeVariants(rawBarcode: string): string[] {
 
 export function standardizeCategory(raw: string | string[] | undefined): FoodCategory {
   const text = (Array.isArray(raw) ? raw.join(' ') : raw || '').toLowerCase();
+  const canonical = FOOD_CATEGORIES.find(category => category.toLowerCase() === text.trim());
+  if (canonical) return canonical;
   if (/\b(ice[ -]?cream|gelato|kulfi|frozen dessert|chocobar|popsicle)\b/.test(text)) return 'Ice Cream & Frozen Desserts';
   if (/protein[- ]bars?|energy[- ]bars?|nutrition[- ]bars?|granola[- ]bars?|cereal[- ]bars?|meal[- ]replacement/.test(text)) return 'Protein & Bars';
   if (/biscuit|cookie|cracker|wafer|rusk/.test(text)) return 'Biscuits & Cookies';

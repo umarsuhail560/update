@@ -1,4 +1,5 @@
-import visual from './visualCategories.json';
+import {loadCategoryKernel} from './categoryKernel';
+import visual from './visualNetwork.json';
 import type {FoodCategory} from '../types';
 type Sample = { barcode: string; vector: number[] };
 type Chunk={file:string;codes:string[]};
@@ -17,17 +18,39 @@ async function loadIndex(){
   }));
 }
 
-export function visualCategory(features:Float32Array):FoodCategory|null {
+export function visualCategory(features:Float32Array, votes?:Float64Array|null):FoodCategory|null {
   const norm=Math.hypot(...features);
   if(!norm || features.length!==256)return null;
-  const [first,second]=visual.weights.map((w,i)=>({i,v:w.reduce((s,x,j)=>s+x*features[j],0)/norm}))
-    .sort((a,b)=>b.v-a.v);
-  return first.v>=.38 && first.v-second.v>=.15 ? visual.categories[first.i] as FoodCategory : null;
+  const hidden=visual.hidden.map((weights,i)=>{
+    let value=visual.bias[i];
+    for(let j=0;j<features.length;j++)value+=weights[j]*features[j]/norm;
+    return Math.max(0,value);
+  });
+  const logits=visual.output.map((weights,i)=>
+    weights.reduce((sum,w,j)=>sum+w*hidden[j],visual.offset[i]));
+  const max=Math.max(...logits);
+  const weights=logits.map(value=>Math.exp(value-max));
+  const sum=weights.reduce((a,b)=>a+b,0);
+  const scores=weights.map((value,i)=>votes ? .3*value/sum+.7*votes[i] : value/sum);
+  const best=Math.max(...scores);
+  return best>=(votes ? .5 : .7) ? visual.categories[scores.indexOf(best)] as FoodCategory : null;
 }
 
-export async function catalogVisualMatch(features:Float32Array):Promise<string|null>{
+let kernelPromise: Promise<ReturnType<typeof loadCategoryKernel>> | undefined;
+async function loadKernel(chunks:Promise<LoadedChunk[]>) {
+  const response=await fetch('/models/category-kernel.bin',{signal:AbortSignal.timeout(18000)});
+  if(!response.ok) throw Error('Category model unavailable');
+  return loadCategoryKernel(await response.arrayBuffer(),await chunks,visual.categories.length);
+}
+
+export async function catalogVisualMatch(features:Float32Array) {
   indexPromise ??= loadIndex().catch(e=>{indexPromise=undefined;throw e});
-  return matchQuantized(features,await indexPromise);
+  const gallery=indexPromise;
+  kernelPromise ??= loadKernel(gallery);
+  const [chunks,kernel]=await Promise.all([
+    gallery, kernelPromise.catch(()=>{kernelPromise=undefined;return null})
+  ]);
+  return {code:matchQuantized(features,chunks),category:visualCategory(features,kernel?.(features))};
 }
 
 export function matchQuantized(features:Float32Array,chunks:LoadedChunk[]){
