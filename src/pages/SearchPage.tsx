@@ -62,13 +62,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
   const { userProfile,updateUserStats } = useAuth();
   const { t } = useTheme();
 
-  const initialQueryFromNav = (location.state as { initialQuery?: string } | null)?.initialQuery || '';
-  const [query, setQuery] = useState(initialQueryFromNav);
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const initial = location.state as {initialQuery?:string; category?:string; page?:number} | null;
+  const [query, setQuery] = useState(initial?.initialQuery || '');
+  const [selectedCategory, setSelectedCategory] = useState(initial?.category || 'All');
   const [results, setResults] = useState<SearchProductSummary[]>([]);
   const [catalogCount, setCatalogCount] = useState<number>(0);
   const [counts,setCounts] = useState<Record<string,number>>({});
-  const [page,setPage] = useState(0);
+  const [page,setPage] = useState(initial?.page || 0);
   const directory = !query.trim();
   const totalBrowsable = Object.values<number>(counts).reduce((a,b)=>a+b,0);
   const available = selectedCategory === 'All' ? totalBrowsable : counts[selectedCategory] || 0;
@@ -77,6 +77,11 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
   const [analyzingBarcode, setAnalyzingBarcode] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const searchSeqRef = useRef(0);
 
   const runSearch = useCallback(
@@ -108,15 +113,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
     [t.noExactMatch, t.searchFailed,page]
   );
 
-  // Sync incoming navigation query (e.g., from Dashboard search bar)
-  useEffect(() => {
-    setQuery(initialQueryFromNav);
-    if (initialQueryFromNav) {
-      setSelectedCategory('All');
-    }
-  }, [initialQueryFromNav]);
-
-  useEffect(()=>setPage(0),[query,selectedCategory]);
+  // Keep the current search on its own history entry when opening a report.
+  const rememberSearch = () => navigate('/search', {
+    replace:true, state:{initialQuery:query, category:selectedCategory, page}
+  });
   useEffect(() => {
     ++searchSeqRef.current;
     setResults([]);
@@ -135,6 +135,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
   };
 
   const handleResetFilters = () => {
+    setPage(0);
     setQuery('');
     setSelectedCategory('All');
     setError(null);
@@ -144,34 +145,35 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
     setError(null);
     const uid = userProfile?.uid || 'guest';
 
+    if (analyzingBarcode !== null) return;
+    rememberSearch();
+    setAnalyzingBarcode(item.barcode || 'catalog');
     async function record(result: FoodScan) {
       const {id,...data}=result;
       const saved=await saveScanToFirestore(data,uid);
       await updateUserStats(saved.healthScore>=60);
-      onSelectScan(saved);
+      if (mounted.current) onSelectScan(saved);
     }
-    if (item.catalogProduct) {
-      const scan = buildOfflineScanFromProduct(item.catalogProduct, {
-        userId: uid,
-        userAllergies: getStoredAllergyPreferences(),
-        dietaryPreferences: getStoredDietaryPreferences(),
-        analysisSource:
-          item.catalogProduct.verificationStatus === 'user_submitted'
-            ? 'user_submitted'
-            : 'local_database',
-      });
-      await record(scan);
-      navigate('/result');
-      return;
-    }
-
-    if (!item.barcode) return;
-    setAnalyzingBarcode(item.barcode);
     try {
+      if (item.catalogProduct) {
+        const scan = buildOfflineScanFromProduct(item.catalogProduct, {
+          userId: uid,
+          userAllergies: getStoredAllergyPreferences(),
+          dietaryPreferences: getStoredDietaryPreferences(),
+          analysisSource:
+            item.catalogProduct.verificationStatus === 'user_submitted'
+              ? 'user_submitted'
+              : 'local_database',
+        });
+        await record(scan);
+        return;
+      }
+
+      if (!item.barcode) return;
+
       const res = await analyzeBarcodeOfflineFirst(item.barcode, uid);
       if (res.found && res.data) {
         await record(res.data);
-        navigate('/result');
       } else {
         setError(res.message || t.productPartial);
       }
@@ -229,14 +231,14 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
               enterKeyHint="search"
               placeholder={t.searchPlaceholder}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {setPage(0);setQuery(e.target.value)}}
               className="w-full h-12 pl-10 pr-28 bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700/80 rounded-xl text-[15px] sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
             />
             {query && (
               <button
                 type="button"
                 aria-label="Clear search"
-                onClick={() => setQuery('')}
+                onClick={() => {setPage(0);setQuery('')}}
                 className="absolute right-[84px] top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg"
               >
                 <X className="w-4 h-4" />
@@ -292,7 +294,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
                 type="button"
                 onClick={() => {
                   setSelectedCategory('All');
-                  setQuery(term);
+                  setPage(0);setQuery(term);
                 }}
                 className={`min-h-[36px] px-3 py-1.5 border rounded-xl text-xs font-semibold flex-shrink-0 transition-colors ${
                   selected
@@ -342,7 +344,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
               {selectedCategory !== 'All' && (
                 <button
                   type="button"
-                  onClick={() => setSelectedCategory('All')}
+                  onClick={() => {setPage(0);setSelectedCategory('All')}}
                   className="min-h-[42px] px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold rounded-xl"
                 >
                   Search All Categories
@@ -371,6 +373,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
             <button
               key={item.barcode || idx}
               type="button"
+              disabled={analyzingBarcode !== null}
               onClick={() => void handleSelectProduct(item)}
               className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] hover:bg-slate-50/90 dark:hover:bg-slate-800/50 active:scale-[0.99] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3 text-left transition-all min-h-[78px]"
             >
@@ -427,8 +430,8 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
           onClose={() => setShowAddModal(false)}
           onSaved={(savedScan) => {
             setShowAddModal(false);
+            rememberSearch();
             onSelectScan(savedScan);
-            navigate('/result');
           }}
         />
       )}

@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { FOOD_CATEGORIES } from '../utils/catalogUtils';
@@ -33,7 +33,6 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   onScanComplete,
   onOpenBarcodeScanner,
 }) => {
-  const navigate = useNavigate();
   const location = useLocation();
   const { userProfile, updateUserStats } = useAuth();
   const { t } = useTheme();
@@ -156,7 +155,6 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     const saved = await saveScanToFirestore({ ...rest, userId: uid }, uid);
     await updateUserStats(saved.healthScore >= 60);
     onScanComplete(saved);
-    navigate('/result');
   };
 
   const handleSelectCandidate = async (product: CatalogProduct) => {

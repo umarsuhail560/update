@@ -297,7 +297,7 @@ function AppContent() {
             path="/scan"
             element={
               <ScannerPage
-                onScanComplete={(scan) => updateActiveScan(scan)}
+                onScanComplete={handleSelectScan}
                 onOpenBarcodeScanner={() => setShowBarcodeModal(true)}
               />
             }
