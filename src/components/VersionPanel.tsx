@@ -1,3 +1,4 @@
+import {androidUpdate, feed, releases} from '../lib/androidUpdate';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useEffect, useState } from 'react';
 import { useLocation, Link } from 'react-router-dom';
@@ -5,6 +6,7 @@ import { ArrowUpCircle } from 'lucide-react';
 import release from '../release.json';
 
 const android = Capacitor.getPlatform() === 'android';
+const direct = android && !release.playDistribution;
 const play = registerPlugin<{
   check(): Promise<{available:boolean; code:number; immediate:boolean}>;
   start(): Promise<void>;
@@ -15,7 +17,7 @@ type Status = 'checking'|'current'|'available'|'offline';
 export function VersionPanel({settings=false}:{settings?:boolean}) {
   const {pathname}=useLocation();
   const [status,setStatus]=useState<Status>('checking');
-  const [next,setNext]=useState<typeof release>();
+  const [next,setNext]=useState<{version:string; notes:string[]; url?:string}>();
   const [retry,setRetry]=useState(0);
   const [dismissed,setDismissed]=useState(false);
   const [useStore,setUseStore]=useState(false);
@@ -24,10 +26,23 @@ export function VersionPanel({settings=false}:{settings?:boolean}) {
   useEffect(()=>{
     if (!visible) return;
     let active=true, generation=0;
+    let lastCheck=0;
     async function check(force=false) {
+      if (direct && !force && Date.now()-lastCheck<300000) return;
+      lastCheck=Date.now();
       const id=++generation;
       try {
         let available=false, code=0, fallback=false;
+        if (direct) {
+          const response=await fetch(feed,{cache:'no-cache',signal:AbortSignal.timeout(12000)});
+          if(!response.ok) throw Error('Release service unavailable');
+          const update=androidUpdate(await response.json(),release.version);
+          if(active && id===generation){
+            setNext(update);
+            setStatus(update?'available':'current');
+          }
+          return;
+        }
         if (android) {
           const info=await play.check();
           available=info.available;
@@ -53,15 +68,16 @@ export function VersionPanel({settings=false}:{settings?:boolean}) {
       }
     }
     const refresh=()=>void check(true);
+    const focus=()=>void check(!direct);
     void check(true);
     window.addEventListener('nutriscan-update',refresh);
     window.addEventListener('online',refresh);
-    window.addEventListener('focus',refresh);
+    window.addEventListener('focus',focus);
     return ()=>{
       active=false;
       window.removeEventListener('nutriscan-update',refresh);
       window.removeEventListener('online',refresh);
-      window.removeEventListener('focus',refresh);
+      window.removeEventListener('focus',focus);
     };
   },[retry,visible]);
 
@@ -95,9 +111,12 @@ export function VersionPanel({settings=false}:{settings?:boolean}) {
       <summary className="cursor-pointer py-2">{available && next?'What’s new in '+next.version:'In this version'}</summary>
       <ul className="list-disc ps-5 space-y-1">{(available && next?next:release).notes.map(note=><li key={note}>{note}</li>)}</ul>
     </details>
-    {android && (useStore && available || status==='offline') ?
+    {direct && available && next?.url ?
+      <a className={action} href={next.url} target="_blank" rel="noopener noreferrer">Download signed APK</a> :
+      !direct && android && (useStore && available || status==='offline') ?
       <a href={store} className={action}>Open Google Play</a> :
       available ? <button className={action} onClick={apply}>Update now</button> :
       <button className={action} disabled={status==='checking'} onClick={()=>{setStatus('checking');setRetry(n=>n+1)}}>Check for updates</button>}
+    {direct && <p className="text-xs text-slate-200">Android test channel ? Open the downloaded APK and tap Update. <a href={releases} target="_blank" rel="noopener noreferrer" className="underline">All releases</a></p>}
   </section>;
 }
