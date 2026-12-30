@@ -180,11 +180,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <button onClick={onOpenBarcodeScanner}><Barcode size={22}/>{t.barcode}<ArrowRight size={17}/></button>
           </div>
           <PackArtwork/>
+          <aside className="hero-metrics">
+            <button onClick={()=>navigate('/history')}><strong>{totalCount}</strong>{t.totalScans}</button>
+            <button onClick={()=>navigate('/history')}><strong>{totalCount ? avgScore : '—'}</strong>{t.avgScore}</button>
+            <button onClick={()=>navigate('/saved')}><strong>{favoriteScans.length}</strong>{t.favorites}</button>
+          </aside>
         </section>
         <div className="quick-actions">
-          <button onClick={()=>navigate('/scan',{state:{mode:'photo'}})}><span><Camera/></span>{t.takePhoto}</button>
-          <button onClick={()=>navigate('/scan',{state:{mode:'upload'}})}><span><Upload/></span>{t.upload}</button>
-          <button onClick={()=>navigate('/compare')}><span><Scale/></span>{t.compare}</button>
+          <button onClick={()=>navigate('/scan',{state:{mode:'photo'}})}><span><Camera/></span>{t.takePhoto}<ArrowRight size={16}/></button>
+          <button onClick={()=>navigate('/scan',{state:{mode:'upload'}})}><span><Upload/></span>{t.upload}<ArrowRight size={16}/></button>
+          <button onClick={()=>navigate('/compare')}><span><Scale/></span>{t.compare}<ArrowRight size={16}/></button>
         </div>
         {recentScans.length > 0 && <section className="scan-deck" aria-label={t.recentScans}>
           {recentScans.map((item,index) => <button key={item.id} onClick={()=>onSelectScan(item)}>
@@ -238,12 +243,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         </section>
 
-        {totalCount > 0 && <section className="home-stats">
-          <div><small>{t.totalScans}</small><strong>{totalCount}</strong></div>
-          <div><small>{t.healthyPercent}</small><strong>{healthyRatio}%</strong></div>
-          <div><small>{t.avgScore}</small><strong>{avgScore}</strong></div>
-          <button onClick={()=>navigate('/saved')}><small>{t.favorites}</small><strong>{favoriteScans.length}</strong></button>
-        </section>}
+
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Primary Column: Recent Scans List */}
