@@ -186,6 +186,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <button onClick={()=>navigate('/scan',{state:{mode:'upload'}})}><span><Upload/></span>{t.upload}</button>
           <button onClick={()=>navigate('/compare')}><span><Scale/></span>{t.compare}</button>
         </div>
+        {recentScans.length > 0 && <section className="scan-deck" aria-label={t.recentScans}>
+          {recentScans.map((item,index) => <button key={item.id} onClick={()=>onSelectScan(item)}>
+            <span><small>{t.recentScans} · {index+1} / {recentScans.length}</small>
+              <strong>{item.productName}</strong>
+              <span>{item.category || item.brand}</span>
+            </span>
+            {item.imageUrl ? <img alt="" loading="lazy" src={item.imageUrl} onError={e=>e.currentTarget.hidden=true}/> : <Barcode size={36}/>}
+            <ChevronRight size={18}/>
+          </button>)}
+        </section>}
         {localCatalogCount>0 && <button className="offline-count" onClick={()=>navigate('/search')}>
           <Database size={15}/>{localCatalogCount.toLocaleString(document.documentElement.lang)} {indexed}<ChevronRight size={15}/>
         </button>}

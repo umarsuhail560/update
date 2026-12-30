@@ -280,7 +280,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+        <div className="product-report grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
           {/* Left Sticky Summary Column */}
           <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-20">
             {/* Product Identity Card */}
@@ -320,6 +320,17 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
               </div>
             </div>
 
+            <nav aria-label="Product details" className="report-links">
+              {[['facts',t.nutritionFacts],['ingredients',t.ingredientsAdditiveAnalysis],...(scan.scoreBreakdown ? [['score','Score details']] : [])].map(([id,title]) =>
+                <button key={id} onClick={()=>{
+                  if(id==='ingredients') setExpandIngredients(true);
+                  requestAnimationFrame(()=>{
+                    const panel=document.getElementById('report-'+id);
+                    panel?.focus({preventScroll:true});
+                    panel?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+                  });
+                }}>{title}</button>)}
+            </nav>
             {/* Personal Allergy Alert */}
             {scan.ingredientReport && scan.ingredientReport.personalAllergyAlerts.length > 0 && (
               <div
@@ -456,7 +467,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
             )}
 
             {/* Nutrition Facts & Daily Guideline Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
+            <div id="report-facts" tabIndex={-1} className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
                   {t.nutritionFacts}
@@ -542,7 +553,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
 
             {/* Explainable Health Score Breakdown */}
             {scan.scoreBreakdown && (
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
+              <div id="report-score" tabIndex={-1} className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
                     Score Calculation
@@ -640,10 +651,10 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
             </div>
 
             {/* Expandable Ingredients & Structured Additive/Allergen Summary */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
+            <div id="report-ingredients" tabIndex={-1} className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
               <button
                 type="button"
-                onClick={() => setExpandIngredients(!expandIngredients)}
+                aria-expanded={expandIngredients} onClick={() => setExpandIngredients(!expandIngredients)}
                 className="w-full flex items-center justify-between text-left min-h-[44px]"
               >
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
