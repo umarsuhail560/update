@@ -50,6 +50,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [categoryHint, setCategoryHint] = useState<FoodCategory | ''>('');
   const [userPrompt, setUserPrompt] = useState<string>('');
   const [analyzing, setAnalyzing] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (error) document.getElementById('scan-warning')?.scrollIntoView({block:'center'});
   }, [error]);
@@ -57,7 +58,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const resultRef = useRef<HTMLDivElement>(null);
   useEffect(()=>{if(mlOutcome) resultRef.current?.scrollIntoView({block:'start'});},[mlOutcome]);
   const [showOcrText, setShowOcrText] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+
 
   useEffect(() => {
     if (mode === 'photo' && !selectedImage) {
