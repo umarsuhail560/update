@@ -1,0 +1,47 @@
+// Run after npm run build with playwright-core installed and Chrome available.
+const {chromium}=require('playwright-core');
+(async()=>{
+const srv=await (await import('vite')).preview({preview:{host:'127.0.0.1',port:5482,strictPort:true}});
+const b=await chromium.launch({channel:'chrome',headless:true});
+try {
+const p=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:360,height:800},deviceScaleFactor:1});
+p.setDefaultTimeout(90000);
+const errors=[];
+p.on('pageerror',e=>errors.push(e.message));
+const url='http://127.0.0.1:5482';
+async function check(id){
+ const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+ console.log(id,overflow);
+ if(overflow>1)throw Error(id);
+}
+await p.goto(url,{waitUntil:'domcontentloaded'});
+await p.locator('.pantry-card').first().waitFor();
+await check('dashboard');
+await p.locator('.pantry-card').first().click();
+await p.locator('.report-links').waitFor();
+await check('result');
+await p.locator('.report-links button').nth(1).click();
+await p.locator('#report-ingredients button[aria-expanded=true]').first().waitFor();
+await p.goto(url+'/settings',{waitUntil:'domcontentloaded'});
+await p.getByText('App version 1.4').waitFor();
+await check('settings');
+await p.goto(url+'/scan',{waitUntil:'domcontentloaded'});
+await p.locator('#scan-category').selectOption('Milk & Dairy');
+await check('scan');
+await p.getByText('Upload',{exact:true}).first().click();
+const buffer=await p.evaluate(()=>{
+ const c=document.createElement('canvas'); c.width=900;c.height=600;
+ const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,900,600);
+ ctx.fillStyle='black';ctx.font='44px Arial';
+ ['New tab    Windows    Search','Chrome     Settings    Download','GitHub    Sign in    Password','Browser   File Explorer'].forEach((l,i)=>ctx.fillText(l,45,100+100*i));
+ return c.toDataURL().split(',')[1];
+});
+await p.locator('input[type=file]').first().setInputFiles({name:'screen.png',mimeType:'image/png',buffer:Buffer.from(buffer,'base64')});
+await p.getByText('Analyze Offline',{exact:true}).click();
+await p.locator('.scan-light').waitFor();
+await p.locator('#scan-warning').waitFor();
+if(await p.locator('.report-links').count())throw Error('Unexpected food report');
+console.log(await p.locator('#scan-warning').innerText());
+if(!/screen|package/.test(await p.locator('#scan-warning').innerText())||errors.length)throw Error(errors.join(' '));
+}finally{await b.close();srv.httpServer.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -122,4 +122,3 @@ weights=fit(np.arange(len(x)))
 model=dict(categories=labels,**{k:a.astype(float).round(6).tolist() for k,a in zip(['hidden','bias','output','offset'],weights)})
 Path('.tools/hybrid-network.json' if hybrid else '.tools/photo-network.json' if photos_only else '.tools/more-network.json').write_text(json.dumps(model,separators=(',',':')))
 Path('ml_training/hybrid-evaluation.json' if hybrid else 'ml_training/photo-evaluation.json' if photos_only else 'ml_training/expanded-evaluation.json').write_text(json.dumps(report,indent=2))
-
