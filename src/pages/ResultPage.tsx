@@ -921,7 +921,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
               </div>
               <button
                 type="button"
-                onClick={() => setShowVoiceModal(false)}
+                data-back-dismiss onClick={() => setShowVoiceModal(false)}
                 aria-label="Close voice settings"
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center"
               >

@@ -8,5 +8,18 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GoogleAccount.class);
         // Direct APK build. Register PlayUpdates only in a verified Play distribution.
         super.onCreate(state);
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            private boolean pending;
+            @Override public void handleOnBackPressed() {
+                if (pending) return;
+                pending = true;
+                getBridge().getWebView().evaluateJavascript(
+                    "window.dispatchEvent(new Event('nutriscan-back',{cancelable:true}))",
+                    unhandled -> {
+                        pending = false;
+                        if ("true".equals(unhandled) && !isFinishing()) moveTaskToBack(true);
+                    });
+            }
+        });
     }
 }

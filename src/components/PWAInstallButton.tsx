@@ -28,7 +28,7 @@ export const PWAInstallModal: React.FC = () => {
           <button
             type="button"
             aria-label="Close install guide"
-            onClick={() => setShowInstallModal(false)}
+            data-back-dismiss onClick={() => setShowInstallModal(false)}
             className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center flex-shrink-0"
           >
             <X className="w-4 h-4" />

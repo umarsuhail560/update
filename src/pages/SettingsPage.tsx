@@ -664,7 +664,7 @@ export const SettingsPage: React.FC = () => {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowFeedbackModal(false)}
+                    data-back-dismiss onClick={() => setShowFeedbackModal(false)}
                     className="flex-1 min-h-[44px] px-3.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl"
                   >
                     {t.cancel}

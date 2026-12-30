@@ -57,6 +57,29 @@ function AppContent() {
   const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
   const [unknownBarcodeMsg, setUnknownBarcodeMsg] = useState<string>('');
   const [addModalBarcode, setAddModalBarcode] = useState<string | null>(null);
+  const goBack = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate('/', {replace:true});
+  };
+
+  useEffect(() => {
+    function handleBack(event: Event) {
+      const dialogs = document.querySelectorAll<HTMLButtonElement>('button[data-back-dismiss]');
+      const dismiss = dialogs[dialogs.length-1];
+      if (dismiss) {
+        event.preventDefault();
+        dismiss.click();
+      } else if (barcodeLoading) {
+        event.preventDefault();
+      } else if (window.history.state?.idx > 0 || pathname !== '/') {
+        event.preventDefault();
+        goBack();
+      }
+    }
+    window.addEventListener('nutriscan-back', handleBack);
+    return () => window.removeEventListener('nutriscan-back', handleBack);
+  }, [pathname, navigate, barcodeLoading]);
+
   const ACTIVE_SCAN_STORAGE_KEY = 'nutriscan_active_scan_' + (userProfile?.uid || 'guest');
   const [currentScan, setCurrentScan] = useState<FoodScan | null>(() => {
     try {
@@ -203,7 +226,7 @@ function AppContent() {
               <button
                 type="button"
                 aria-label="Close prompt"
-                onClick={() => setUnknownBarcode(null)}
+                data-back-dismiss onClick={() => setUnknownBarcode(null)}
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center flex-shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -284,7 +307,7 @@ function AppContent() {
             element={
               <ResultPage
                 scan={currentScan}
-                onBack={() => navigate('/')}
+                onBack={goBack}
                 onScanUpdated={(updated) => updateActiveScan(updated)}
               />
             }
@@ -357,7 +380,7 @@ function AppContent() {
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-50 dark:bg-slate-950">
           <button
             type="button"
-            aria-label="Close sign-in modal"
+            data-back-dismiss aria-label="Close sign-in modal"
             onClick={() => {
               setShowAuthModal(false);
               setAuthNotice(null);

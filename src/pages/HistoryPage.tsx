@@ -255,7 +255,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onSelectScan, initialF
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmDeleteId(null)}
+                data-back-dismiss onClick={() => setConfirmDeleteId(null)}
                 className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold"
               >
                 {t.cancel}
