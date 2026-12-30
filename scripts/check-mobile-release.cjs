@@ -35,6 +35,22 @@ async function back(){
  const consumed=await p.evaluate(()=>!window.dispatchEvent(new Event('nutriscan-back',{cancelable:true})));
  if(!consumed) throw Error('Back would leave the app');
 }
+const firstName=await p.locator('.insight-main h1').innerText();
+await p.locator('nav[aria-label="Mobile navigation"]').getByText('Search',{exact:true}).click();
+const query=p.locator('input[type=search]').first();
+await query.fill('Oreo');
+await p.locator('#directory-products button').filter({hasText:/oreo/i}).first().click();
+await p.locator('.insight-main h1').waitFor();
+if((await p.locator('.insight-main h1').innerText())===firstName) throw Error('Wrong second report');
+await back();
+await p.waitForURL('**/search',{timeout:10000});
+if(await query.inputValue()!=='Oreo') throw Error('Search was lost');
+await back();
+await p.waitForURL('**/result',{timeout:10000});
+if(await p.locator('.insight-main h1').innerText()!==firstName) throw Error('Wrong report on Back');
+await p.reload({waitUntil:'domcontentloaded'});
+if(await p.locator('.insight-main h1').innerText()!==firstName) throw Error('Wrong report on reload');
+console.log('Two reports, single Back, search restoration and reload passed');
 await p.locator('nav[aria-label="Mobile navigation"]').getByText('Settings',{exact:true}).click();
 await p.getByText('Send Feedback & Suggestions',{exact:true}).click();
 await p.locator('button[data-back-dismiss]').last().waitFor();
