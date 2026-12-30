@@ -33,7 +33,7 @@ export function visualCategory(features:Float32Array, votes?:Float64Array|null):
   const sum=weights.reduce((a,b)=>a+b,0);
   const scores=weights.map((value,i)=>votes ? .3*value/sum+.7*votes[i] : value/sum);
   const best=Math.max(...scores);
-  return best>=(votes ? .5 : .7) ? visual.categories[scores.indexOf(best)] as FoodCategory : null;
+  return best>=(votes ? .65 : .7) ? visual.categories[scores.indexOf(best)] as FoodCategory : null;
 }
 
 let kernelPromise: Promise<ReturnType<typeof loadCategoryKernel>> | undefined;
