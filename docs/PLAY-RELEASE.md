@@ -1,7 +1,7 @@
-﻿# NutriScan AI 1.4.1 release checklist
+﻿# NutriScan AI 1.4.2 release checklist
 
-Package com.nutriscan.ai, version code 6, minimum API 24, target API 36.
-Use the APK for direct device tests. Use the AAB for Play internal testing.
+Package com.nutriscan.ai, version code 7, minimum API 24, target API 36.
+Use this APK for direct tests only. Do not submit this direct-download build to Play.
 Keep the existing signing key and its password backed up securely outside the release directory.
 Check the package name, version code and upload certificate against Play Console before submitting.
 
@@ -33,6 +33,8 @@ Each run searches a small in-memory sample, uses the correct category as input a
 
 ## Update testing
 
-Keep src/release.json and android/app/build.gradle in sync. Deploy the matching web build to nutri-scan-ai-olive.vercel.app so Android can read public release notes. Only Google Play can signal that an Android update is available. Test a signed Play installation of version 5 against a higher version code on an internal track. Verify the banner, Later, Settings, Play confirmation, cancellation and resumption. An APK installed directly may have no Play update available.
+The direct APK checks the public GitHub releases feed when opened, on refocus after five minutes and on manual retry. Publish a versioned vX.Y.Z-android-test release with a signed NutriScan.apk. Keep src/release.json and android/app/build.gradle in sync. Verify Android prompts for Update over the previous APK and that history is retained. The browser simulation in scripts/check-android-update.cjs uses a mock release and requires Chrome and playwright-core.
+
+Before preparing a separate Play build, confirm ownership of com.nutriscan.ai in Play Console and verify the upload certificate. If the listing belongs to a different publisher, a new package and corresponding Firebase registration are required for Play. Keep the existing ID for upgrades of direct test installs. A Play build must disable external APK links, enable playDistribution, register PlayUpdates in MainActivity and publish matching release notes. Test with two versions on the internal track using a Play-installed baseline. Verify confirmation, cancellation and resumption.
 
 For the web app, open the existing production build, publish a newer build, refocus the app and check Settings. Wait for service worker installation to finish. Update now activates the waiting worker and reloads. Test offline launch after that reload.
