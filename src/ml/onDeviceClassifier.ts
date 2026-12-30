@@ -525,6 +525,12 @@ export async function analyzeProductImageOffline(
   }
 
   // Honest Category-Only Fallback: DO NOT fabricate product name or nutrition values!
+  // A manual category alone cannot establish that the image shows food.
+  if (!visualCode && !packageCategory && !signals.predictedCategory &&
+      !parsedOcr.extractedNutrientCount && !parsedOcr.ingredients.length &&
+      (!usefulTokens.length || !matches.length || matches[0].confidence < .6)) {
+    throw new Error('No packaged food could be identified. Show the package front, nutrition panel or barcode in good light.');
+  }
   const categoryFallbackCandidates=candidateProducts.filter(p=>!frozen || p.category==='Ice Cream & Frozen Desserts');
 
   const suggested = candidateProducts.find(p => p.barcode === visualCode && (!hint || p.category === hint));

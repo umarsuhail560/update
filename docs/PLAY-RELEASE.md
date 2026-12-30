@@ -1,6 +1,6 @@
-﻿# NutriScan AI 1.2 release checklist
+﻿# NutriScan AI 1.4 release checklist
 
-Package com.nutriscan.ai, version code 3, minimum API 24, target API 36.
+Package com.nutriscan.ai, version code 5, minimum API 24, target API 36.
 Use the APK for direct device tests. Use the AAB for Play internal testing.
 Keep the existing signing key and its password backed up securely outside the release directory.
 Check the package name, version code and upload certificate against Play Console before submitting.
@@ -30,3 +30,9 @@ Run these checks from the repository root with the installed tsx runner.
 - `node_modules/.bin/tsx.cmd scripts/check-category-ranking.ts --partial` skips the first 15 eligible rows per category and removes one middle token from each query.
 
 Each run searches a small in-memory sample, uses the correct category as input and compares against text alone. Multiple variants can have identical names. Neither test evaluates camera OCR, real user choices, the full database or the visual model. Do not quote these results as app accuracy.
+
+## Update testing
+
+Keep src/release.json and android/app/build.gradle in sync. Deploy the matching web build to nutri-scan-ai-olive.vercel.app so Android can read public release notes. Only Google Play can signal that an Android update is available. Test a signed Play installation of version 5 against a higher version code on an internal track. Verify the banner, Later, Settings, Play confirmation, cancellation and resumption. An APK installed directly may have no Play update available.
+
+For the web app, open the existing production build, publish a newer build, refocus the app and check Settings. Wait for service worker installation to finish. Update now activates the waiting worker and reloads. Test offline launch after that reload.

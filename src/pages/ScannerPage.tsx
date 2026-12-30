@@ -434,7 +434,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                 </div>}
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                    <Cpu className="w-4 h-4" /> On-Device ML &amp; OCR Match
+                    <Cpu className="w-4 h-4" /> Check the product before saving
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                     {mlOutcome.mlSummary.modelUsed} · {mlOutcome.mlSummary.inferenceTimeMs} ms
@@ -492,12 +492,13 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                           className="w-full p-3 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 flex items-center justify-between text-left transition-colors min-h-[48px]"
                         >
                           <div className="min-w-0 pr-2">
-                            <p className="text-xs font-bold text-slate-900 dark:text-white break-words">
+                            <p className="text-sm font-bold text-slate-900 dark:text-white break-words">
                               {cand.productName}
                             </p>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
                               {cand.netQuantity && !cand.productName.includes(cand.netQuantity) ? cand.netQuantity+' · ' : ''}
                               {cand.brand} · {cand.category}
+                              {cand.barcode && <span className="block font-mono mt-1">{cand.barcode}</span>}
                             </p>
                           </div>
                           <ChevronRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
