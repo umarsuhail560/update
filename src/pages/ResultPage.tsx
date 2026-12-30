@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FoodScan } from '../types';
-import { HealthScoreGauge } from '../components/HealthScoreGauge';
 import { NutritionPieChart } from '../components/NutritionPieChart';
 import { SuitabilityGrid } from '../components/SuitabilityGrid';
 import { toggleFavoriteScan, askProductQuestionWithAI, saveScanToFirestore } from '../services/scanService';
@@ -62,6 +61,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
   const [expandIngredients, setExpandIngredients] = useState<boolean>(false);
   const [shareSuccess, setShareSuccess] = useState<boolean>(false);
   const [showVoiceModal, setShowVoiceModal] = useState<boolean>(false);
+  const [labelView,setLabelView] = useState(false);
   const [imgFailed, setImgFailed] = useState<boolean>(false);
 
   const [questionInput, setQuestionInput] = useState<string>('');
@@ -236,7 +236,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
           </button>
 
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate min-w-0 flex-1 text-center">
-            {scan.productName}
+            Scan report
           </span>
 
           <div className="flex items-center gap-1 flex-shrink-0">
@@ -282,44 +282,46 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
         <div className="product-report grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
           {/* Left Sticky Summary Column */}
-          <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-20">
-            {/* Product Identity Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-start gap-3.5 sm:gap-4">
-              {scan.imageUrl && !imgFailed ? (
-                <img
-                  src={scan.imageUrl}
-                  alt={scan.productName}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="w-18 h-18 sm:w-20 sm:h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 flex-shrink-0"
-                />
-              ) : (
-                <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center flex-shrink-0 border border-emerald-200/60 dark:border-emerald-500/20">
-                  <Package className="w-8 h-8 sm:w-9 sm:h-9" />
-                </div>
-              )}
-
-              <div className="space-y-1 min-w-0 flex-1">
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
-                  {scan.brand || t.foodItem}
-                  {scan.category ? ` · ${scan.category}` : ''}
-                </p>
-                <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white font-['Outfit'] leading-snug break-words">
-                  {scan.productName}
-                </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums break-words">
-                  {t.serving}: {scan.servingSize || '100g'}
-                  {scan.barcode ? ` · ${scan.barcode}` : ''}
-                </p>
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium pt-0.5">
-                  {sourceLabel}
-                  {scan.verificationStatus
-                    ? ` · ${scan.verificationStatus.replace('_', ' ')}`
-                    : ''}
-                </p>
+          <div className="lg:col-span-5 space-y-4 min-w-0">
+            <section className="insight-card">
+              <div className="insight-kicker">
+                <span>{scan.category || t.foodItem}</span>
+                <b>{t.grade} {scan.grade}</b>
               </div>
-            </div>
-
+              <div className="insight-main">
+                <div>
+                  <small>{scan.brand || t.foodItem}</small>
+                  <h1>{scan.productName}</h1>
+                  <span>{scan.netQuantity || scan.servingSize}</span>
+                </div>
+                <div className="insight-ring" style={{'--tone':scan.healthScore>=70?'#8ff9c6':scan.healthScore>=40?'#ffdb85':'#ffa99c'} as React.CSSProperties}>
+                  <svg viewBox="0 0 112 112" aria-hidden="true">
+                    <circle cx="56" cy="56" r="49" stroke="#ffffff24"/>
+                    <circle cx="56" cy="56" r="49" pathLength="100" stroke="var(--tone)" strokeLinecap="round" strokeDasharray={scan.healthScore+' 100'}/>
+                  </svg>
+                  <strong>{scan.healthScore}</strong><small>{t.score} / 100</small>
+                </div>
+              </div>
+              <div className="insight-source">
+                {scan.imageUrl && !imgFailed && <img src={scan.imageUrl} alt="" referrerPolicy="no-referrer" onError={()=>setImgFailed(true)}/>}
+                <div>{sourceLabel} {scan.verificationStatus && ' · '+scan.verificationStatus.replaceAll('_',' ')}
+                  {scan.barcode && <div className="font-mono">{scan.barcode}</div>}
+                </div>
+              </div>
+              <div className="insight-toggle">
+                <button aria-pressed={!labelView} onClick={()=>setLabelView(false)}>{t.nutritionFacts}</button>
+                <button aria-pressed={labelView} onClick={()=>setLabelView(true)}>Label details</button>
+              </div>
+              {labelView ? <div className="insight-label" key="label">
+                <strong>{t.allergenLabel}</strong><p>{allergens.join(', ') || 'Check the package for allergens.'}</p>
+                <strong>{t.additiveLabel}</strong><p>{additives.join(', ') || 'No additive data listed.'}</p>
+                <strong>Ingredients</strong><p>{ingredients.join(', ') || t.ingredientsNotParsed}</p>
+              </div> : <div key="facts" className="insight-facts">
+                <p>{t.per} {scan.servingSize || '100g'}</p>
+                <div>{[[t.calories,scan.calories],[t.sugar,scan.sugar],[t.protein,scan.protein],[t.fat,scan.fat]].map(([title,value])=>
+                  <div key={title}><span>{title}</span><strong>{value || '—'}</strong></div>)}</div>
+              </div>}
+            </section>
             <nav aria-label="Product details" className="report-links">
               {[['facts',t.nutritionFacts],['ingredients',t.ingredientsAdditiveAnalysis],...(scan.scoreBreakdown ? [['score','Score details']] : [])].map(([id,title]) =>
                 <button key={id} onClick={()=>{
@@ -355,19 +357,13 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
               </div>
             )}
 
-            {/* Health Score & Verdict Card */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col items-center">
-              <HealthScoreGauge
-                score={scan.healthScore}
-                grade={scan.grade}
-                riskLevel={scan.riskLevel}
-                size={168}
-              />
-
-              <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed text-center w-full">
-                {scan.summary}
-              </div>
-            </div>
+            <section className="verdict-panel">
+              <h3>{scan.riskLevel}</h3><p>{scan.summary}</p>
+              {scan.scoreBreakdown && <details>
+                <summary>Label data · {scan.scoreBreakdown.completeness.percent}% complete</summary>
+                <p>{scan.scoreBreakdown.completeness.missingFields.join(', ') || 'All tracked fields are available.'}</p>
+              </details>}
+            </section>
 
             {/* Read Aloud Accessibility Bar */}
             <div className="p-3 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center gap-2">
