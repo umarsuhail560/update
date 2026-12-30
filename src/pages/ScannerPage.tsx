@@ -127,10 +127,20 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     }
   };
 
+  const readerRef = useRef<FileReader | null>(null);
+  useEffect(() => () => readerRef.current?.abort(), [mode]);
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      e.target.value = '';
+      readerRef.current?.abort();
+      if (!file.size || file.size > 20 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+        setError(t.fileSizeHint);
+        return;
+      }
       const reader = new FileReader();
+      readerRef.current = reader;
+      reader.onerror = () => setError('Could not read this photo. Try a different image.');
       reader.onload = () => {
         setError(null);
         setSelectedImage(reader.result as string);
@@ -176,7 +186,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     }
   };
 
+  const activeAnalysis = useRef(0);
+  useEffect(() => () => { ++activeAnalysis.current; }, []);
   const runAnalysis = async () => {
+    const request = ++activeAnalysis.current;
     if (!selectedImage) return;
     setAnalyzing(true);
     setError(null);
@@ -186,6 +199,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
       const uid = userProfile?.uid || 'guest';
       const outcome = await analyzeImageOfflineFirst(selectedImage, uid, userPrompt, categoryHint || undefined);
 
+      if (request !== activeAnalysis.current) return;
       if (outcome.scan) {
         await completeWithScan(outcome.scan);
         return;
@@ -218,9 +232,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           <div className="grid grid-cols-3 sm:inline-flex rounded-xl bg-slate-100 dark:bg-[#111827] p-1 border border-slate-200/80 dark:border-slate-800 w-full sm:w-auto">
             <button
               type="button"
+              disabled={analyzing}
               onClick={() => {
                 setMode('photo');
-                setSelectedImage(null);
+                setError(null); setSelectedImage(null);
                 setMlOutcome(null);
               }}
               className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition-colors ${
@@ -233,9 +248,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             </button>
             <button
               type="button"
+              disabled={analyzing}
               onClick={() => {
                 setMode('upload');
-                setSelectedImage(null);
+                setError(null); setSelectedImage(null);
                 setMlOutcome(null);
               }}
               className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition-colors ${
@@ -248,6 +264,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             </button>
             <button
               type="button"
+              disabled={analyzing}
               onClick={onOpenBarcodeScanner}
               className="min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors flex items-center justify-center gap-1.5"
             >
@@ -287,8 +304,9 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   {!analyzing && (
                     <button
                       type="button"
+                      disabled={analyzing}
                       onClick={() => {
-                        setSelectedImage(null);
+                        setError(null); setSelectedImage(null);
                         setMlOutcome(null);
                       }}
                       aria-label="Clear image"
@@ -347,7 +365,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   <span className="text-xs text-slate-500 mt-1">{t.fileSizeHint}</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={handleFileUpload}
                     className="hidden"
                   />
@@ -387,7 +405,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     type="text"
                     placeholder={t.optionalNotePlaceholder}
                     value={userPrompt}
-                    onChange={(e) => setUserPrompt(e.target.value)}
+                    disabled={analyzing}
+                    onChange={(e) => { setUserPrompt(e.target.value); setMlOutcome(null); setError(null); }}
                     className="w-full h-11 px-3.5 bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 rounded-xl text-[15px] sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -395,8 +414,9 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                 <div className="flex gap-2.5">
                   <button
                     type="button"
+                    disabled={analyzing}
                     onClick={() => {
-                      setSelectedImage(null);
+                      setError(null); setSelectedImage(null);
                       setMlOutcome(null);
                     }}
                     className="flex-1 h-11 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs rounded-xl transition-colors"
@@ -488,6 +508,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                         <button
                           key={cand.id}
                           type="button"
+                          disabled={analyzing}
                           onClick={() => void handleSelectCandidate(cand)}
                           className="w-full p-3 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 flex items-center justify-between text-left transition-colors min-h-[48px]"
                         >
@@ -538,6 +559,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     type="button"
+                    disabled={analyzing}
                     onClick={onOpenBarcodeScanner}
                     className="flex-1 h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
                   >
@@ -560,6 +582,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               </div>
               <button
                 type="button"
+                disabled={analyzing}
                 onClick={onOpenBarcodeScanner}
                 className="w-full h-11 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
               >
