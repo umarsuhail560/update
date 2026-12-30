@@ -1,7 +1,7 @@
 import {
   collection,
   setDoc, onSnapshot, getDocsFromCache, waitForPendingWrites,
-  getDocs,
+  getDocs, getDoc, getDocFromCache,
   query,
   where,
   doc,
@@ -113,6 +113,16 @@ export async function saveScanToFirestore(scan:Omit<FoodScan,'id'>, userId:strin
   void setDoc(ref,sanitizeScanForCloud(data)).catch(reportSyncFailure);
   return {...data,id:ref.id};
 }
+export async function readReport(uid:string, id:string): Promise<FoodScan|null> {
+  if (!id || id.includes('/')) return null;
+  if (uid === 'guest') return getLocalScans().find(item=>item.id===id) ?? null;
+  requireOwner(uid);
+  const ref = doc(db,'scans',id);
+  const row = await (navigator.onLine ? getDoc(ref) : getDocFromCache(ref));
+  const data = row.data();
+  return data?.userId === uid ? {...data,id:row.id} as FoodScan : null;
+}
+
 export async function fetchUserScans(uid:string) {
   if (uid === 'guest') return getLocalScans();
   const q = scanQuery(uid);

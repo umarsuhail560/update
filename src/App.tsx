@@ -7,7 +7,7 @@ import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { PWAProvider, usePWAInstall } from './context/PWAContext';
 import { SpeechProvider } from './context/SpeechContext';
 import { FoodScan } from './types';
-import { analyzeBarcodeOfflineFirst, saveScanToFirestore, syncOfflineData } from './services/scanService';
+import { readReport, analyzeBarcodeOfflineFirst, saveScanToFirestore, syncOfflineData } from './services/scanService';
 import { ensureCatalogSeeded } from './db/localFoodDb';
 import { Loader2, Barcode, AlertTriangle, PlusCircle, Camera, X } from 'lucide-react';
 
@@ -37,7 +37,7 @@ import { AdminPage } from './pages/AdminPage';
 
 function AppContent() {
   const navigate = useNavigate();
-  const {pathname} = useLocation();
+  const {pathname, state, key} = useLocation();
   useEffect(()=>{window.scrollTo(0,0)},[pathname]);
   const { t } = useTheme();
   const { userProfile, updateUserStats } = useAuth();
@@ -80,32 +80,39 @@ function AppContent() {
     return () => window.removeEventListener('nutriscan-back', handleBack);
   }, [pathname, navigate, barcodeLoading]);
 
-  const ACTIVE_SCAN_STORAGE_KEY = 'nutriscan_active_scan_' + (userProfile?.uid || 'guest');
-  const [currentScan, setCurrentScan] = useState<FoodScan | null>(() => {
-    try {
-      const raw = sessionStorage.getItem(ACTIVE_SCAN_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as FoodScan) : null;
-    } catch {
-      return null;
-    }
-  });
+  const uid = userProfile?.uid || 'guest';
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-
-  const updateActiveScan = (scan: FoodScan | null) => {
-    setCurrentScan(scan);
-    try {
-      if (!scan) {
-        sessionStorage.removeItem(ACTIVE_SCAN_STORAGE_KEY);
-        return;
-      }
-      const copy = { ...scan };
-      if (typeof copy.imageUrl === 'string' && copy.imageUrl.startsWith('data:') && copy.imageUrl.length > 200000) {
-        delete copy.imageUrl;
-      }
-      sessionStorage.setItem(ACTIVE_SCAN_STORAGE_KEY, JSON.stringify(copy));
-    } catch {
-      // ignore storage quota errors
+  // Only the reference belongs in browser history. Never put camera images there.
+  const [active, setActive] = useState<{ref:string; scan:FoodScan} | null>(null);
+  const reportRef = pathname==='/result' && state?.owner===uid ? state.reportRef : null;
+  const [restored,setRestored] = useState<{key:string; owner:string; scan:FoodScan|null} | null>(null);
+  const live = active && active.ref===reportRef && active.scan.userId===uid ? active.scan : null;
+  const restoredHere = restored?.key===key && restored.owner===uid;
+  const currentScan = live ?? (restoredHere ? restored.scan : null);
+  useEffect(()=>{
+    setActive(null);
+    setRestored(null);
+    try { sessionStorage.removeItem('nutriscan_active_scan_'+uid); } catch {}
+  },[uid]);
+  useEffect(()=>{
+    if(!reportRef) {
+      setRestored(null);
+      setActive(previous=>previous?.scan.id ? null : previous);
+      return;
     }
+    if(live || !state?.scanId) return;
+    let cancelled=false;
+    readReport(uid,state.scanId).catch(()=>null).then(scan=>{
+      if(!cancelled) setRestored({key,owner:uid,scan});
+    });
+    return ()=>{cancelled=true;};
+  },[key,uid,reportRef,live,state?.scanId]);
+
+  const openReport = (scan:FoodScan, replace=false) => {
+    if (scan.userId!==uid) return;
+    const ref=crypto.randomUUID();
+    setActive({ref,scan});
+    navigate('/result',{replace,state:{owner:uid,reportRef:ref,scanId:scan.id}});
   };
 
   useEffect(() => {
@@ -149,8 +156,7 @@ function AppContent() {
         };
         const saved = await saveScanToFirestore(scanPayload, uid);
         await updateUserStats(isHealthy);
-        updateActiveScan(saved);
-        navigate('/result');
+        openReport(saved);
       } else {
         setUnknownBarcode(res.barcode || barcode);
         setUnknownBarcodeMsg(res.message || t.barcodeUnavailableMsg);
@@ -163,8 +169,7 @@ function AppContent() {
   };
 
   const handleSelectScan = (scan: FoodScan) => {
-    updateActiveScan(scan);
-    navigate('/result');
+    openReport(scan);
   };
 
   if (showSplash) {
@@ -275,8 +280,7 @@ function AppContent() {
           onClose={() => setAddModalBarcode(null)}
           onSaved={(savedScan) => {
             setAddModalBarcode(null);
-            updateActiveScan(savedScan);
-            navigate('/result');
+            openReport(savedScan);
           }}
         />
       )}
@@ -305,10 +309,16 @@ function AppContent() {
           <Route
             path="/result"
             element={
+              reportRef && state.scanId && !live && !restoredHere ?
+                <p role="status" className="p-8 text-center">Loading report…</p> :
               <ResultPage
+                key={reportRef}
                 scan={currentScan}
                 onBack={goBack}
-                onScanUpdated={(updated) => updateActiveScan(updated)}
+                onScanUpdated={(updated) => {
+                  if (updated.id!==state?.scanId) openReport(updated,true);
+                  else setActive({ref:reportRef,scan:updated});
+                }}
               />
             }
           />
