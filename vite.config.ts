@@ -6,6 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    optimizeDeps: { entries: ['index.html'] },
     plugins: [
       react(),
       tailwindcss(),
@@ -13,7 +14,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         manifest: false,
         workbox: {
-          globPatterns: ['line-ocr/*','models/mobilenet/*','models/package-vectors-*.bin','**/*.{js,css,html,ico,png,svg,woff,woff2,json,wasm,gz}'],
+          globPatterns: ['line-ocr/*','models/mobilenet/*','models/package-vectors-*.bin','models/category-kernel.bin','**/*.{js,css,html,ico,png,svg,woff,woff2,json,wasm,gz}'],
           globIgnores: ['**/products-catalog.json', '**/data/shards/*.json'],
           maximumFileSizeToCacheInBytes: 13 * 1024 * 1024,
           navigateFallback: '/index.html',

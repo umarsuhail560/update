@@ -92,7 +92,7 @@ service cloud.firestore {
     // User profiles collection (PII isolated to Owner or Admin)
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
-      allow list: if false;
+      allow list: if isAdmin();
       allow create: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) && incoming().uid == userId;
       allow update: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) && incoming().uid == existing().uid;
       allow delete: if isValidId(userId) && isOwner(userId);
@@ -113,7 +113,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (existing().senderUid == request.auth.uid || isAdmin());
       allow create: if isValidId(feedbackId) && isSignedIn() && isValidFeedbackCreate(incoming());
       allow update: if isValidId(feedbackId) && isAdmin() && isValidFeedbackReply(incoming(), existing());
-      allow delete: if isValidId(feedbackId) && isAdmin();
+      allow delete: if isValidId(feedbackId) && isSignedIn() && (existing().senderUid == request.auth.uid || isAdmin());
     }
   }
 }

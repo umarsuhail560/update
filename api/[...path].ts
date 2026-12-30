@@ -1,6 +1,6 @@
-// The production build bundles the Express app to dist/server.cjs. Importing
+// The production build bundles the Express app to build/server.cjs. Importing
 // that artifact avoids Vercel's function runtime trying to load a raw .ts file.
-import { app } from '../dist/server.cjs';
+import { app } from '../build/server.cjs';
 
 // Vercel routes /api/* requests to this catch-all function. Preserve the
 // /api prefix so the existing Express route definitions continue to match.

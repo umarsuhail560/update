@@ -18,7 +18,6 @@ import { BottomNav } from './components/BottomNav';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 
 import { PWAInstallModal } from './components/PWAInstallButton';
-import { AdminPasscodeModal } from './components/AdminPasscodeModal';
 import { AddProductModal } from './components/AddProductModal';
 
 // Pages
@@ -28,6 +27,8 @@ import { ResultPage } from './pages/ResultPage';
 import { SearchPage } from './pages/SearchPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { Privacy } from './pages/Privacy';
+import { DeleteAccount } from './pages/DeleteAccount';
 import { SettingsPage } from './pages/SettingsPage';
 import { AuthPage } from './pages/AuthPage';
 import { ComparePage } from './pages/ComparePage';
@@ -50,7 +51,6 @@ function AppContent() {
   });
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [showAdminPrompt, setShowAdminPrompt] = useState(false);
   const [showBarcodeModal, setShowBarcodeModal] = useState(false);
   const [barcodeLoading, setBarcodeLoading] = useState(false);
   const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
@@ -98,13 +98,6 @@ function AppContent() {
     }
     return () => window.removeEventListener('online', onOnline);
   }, [userProfile?.uid]);
-
-  const openUserLoginOnWrongPasscode = () => {
-    setShowAdminPrompt(false);
-    setAuthNotice(t.adminWrongPasscodeNotice);
-    setShowAuthModal(true);
-    navigate('/');
-  };
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -272,7 +265,7 @@ function AppContent() {
               <DashboardPage
                 onOpenBarcodeScanner={() => setShowBarcodeModal(true)}
                 onSelectScan={handleSelectScan}
-                onOpenAdmin={Capacitor.isNativePlatform() ? undefined : () => setShowAdminPrompt(true)}
+                onOpenAdmin={Capacitor.isNativePlatform() ? undefined : () => navigate('/admin')}
               />
             }
           />
@@ -327,7 +320,6 @@ function AppContent() {
             element={
               Capacitor.isNativePlatform() ? <Navigate to="/" replace /> : <AdminPage
                 onExitAdmin={() => navigate('/')}
-                onWrongPasscode={openUserLoginOnWrongPasscode}
               />
             }
           />
@@ -336,11 +328,13 @@ function AppContent() {
             element={
               <AuthPage
                 onSuccess={() => navigate('/')}
-                onOpenAdmin={Capacitor.isNativePlatform() ? undefined : () => setShowAdminPrompt(true)}
+                onOpenAdmin={Capacitor.isNativePlatform() ? undefined : () => navigate('/admin')}
                 noticeMessage={authNotice}
               />
             }
           />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/delete-account" element={<DeleteAccount />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
       </main>
@@ -354,20 +348,6 @@ function AppContent() {
             setShowBarcodeModal(false);
             navigate('/scan', { state: { mode: 'photo' } });
           }}
-        />
-      )}
-
-      {/* Admin Passcode Modal */}
-      {showAdminPrompt && (
-        <AdminPasscodeModal
-          onClose={() => setShowAdminPrompt(false)}
-          onSuccess={() => {
-            setShowAdminPrompt(false);
-            setShowAuthModal(false);
-            setAuthNotice(null);
-            navigate('/admin');
-          }}
-          onWrongPasscode={openUserLoginOnWrongPasscode}
         />
       )}
 
@@ -392,7 +372,7 @@ function AppContent() {
             }}
             onOpenAdmin={Capacitor.isNativePlatform() ? undefined : () => {
               setShowAuthModal(false);
-              setShowAdminPrompt(true);
+              navigate('/admin');
             }}
             noticeMessage={authNotice}
           />

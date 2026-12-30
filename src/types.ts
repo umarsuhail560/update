@@ -232,7 +232,7 @@ export interface RegisteredAccountSummary {
   displayName: string;
   email: string;
   photoURL: string | null;
-  provider: 'google' | 'email';
+  provider: 'google' | 'email' | 'unknown';
   totalScans: number;
   healthyScansCount: number;
   unhealthyScansCount: number;

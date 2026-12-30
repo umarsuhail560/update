@@ -1,8 +1,9 @@
 import React, {createContext, useContext, useState, useEffect} from 'react';
-import {User as FirebaseUser, onAuthStateChanged, signInWithPopup, signInWithEmailAndPassword,
+import {User as FirebaseUser, onAuthStateChanged, signInWithEmailAndPassword,
   createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, updateProfile} from 'firebase/auth';
 import {doc, setDoc, onSnapshot, increment} from 'firebase/firestore';
-import {auth, googleProvider, db} from '../lib/firebase';
+import {googleAccount} from '../lib/googleAccount';
+import {auth, db} from '../lib/firebase';
 import {UserProfile} from '../types';
 import {setStoredAllergyPreferences, setStoredDietaryPreferences} from '../utils/userPreferences';
 
@@ -102,7 +103,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
   return <AuthContext.Provider value={{firebaseUser, userProfile, loading, isGuest:!firebaseUser,
     isLocalEmailAuth:false, loginWithEmail, registerWithEmail, updateUserStats, updateUserPreferences,
     resetPassword: email => sendPasswordResetEmail(auth,email.trim()),
-    signInWithGoogle: async () => {await signInWithPopup(auth,googleProvider)},
+    signInWithGoogle: () => googleAccount(),
     logout: () => signOut(auth), enableGuestMode: () => void signOut(auth)}}>
     {syncError && <div role="alert">Account sync failed. Check your connection and account access.</div>}
     {!loading && <React.Fragment key={firebaseUser?.uid || 'guest'}>{children}</React.Fragment>}

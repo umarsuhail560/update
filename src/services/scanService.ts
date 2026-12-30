@@ -9,7 +9,7 @@ import {
   deleteDoc,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { CatalogProduct, FoodScan } from '../types';
+import { CatalogProduct, FoodCategory, FoodScan } from '../types';
 import {
   lookupProductByBarcodeOffline,
   searchProductsOffline,
@@ -71,8 +71,8 @@ function isFirebaseSignedInForUser(userId: string): boolean {
 
 function sanitizeScanForCloud(scan: Omit<FoodScan, 'id'>): Record<string, any> {
   const copy: Record<string, any> = { ...scan };
-  // Avoid exceeding Firestore 1MB document limit with raw base64 camera photos
-  if (typeof copy.imageUrl === 'string' && copy.imageUrl.startsWith('data:') && copy.imageUrl.length > 48000) {
+  // Keep camera data on the device regardless of thumbnail size.
+  if (typeof copy.imageUrl === 'string' && /^(data|blob):/i.test(copy.imageUrl)) {
     delete copy.imageUrl;
   }
   // Remove undefined values which Firestore rejects
@@ -280,7 +280,8 @@ export async function analyzeBarcodeWithAI(barcode: string, userId = 'guest') {
 export async function analyzeImageOfflineFirst(
   imageBase64: string,
   userId = 'guest',
-  userPrompt?: string
+  userPrompt?: string,
+  categoryHint?: FoodCategory
 ): Promise<OfflineImageAnalysisOutcome> {
   const { dietaryPreferences, allergyPreferences } = getActiveAnalysisPreferences();
   return analyzeProductImageOffline(imageBase64, {
@@ -288,6 +289,7 @@ export async function analyzeImageOfflineFirst(
     userAllergies: allergyPreferences,
     dietaryPreferences,
     userPrompt,
+    categoryHint,
   });
 }
 

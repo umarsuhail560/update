@@ -1,11 +1,11 @@
+import {useAuth} from '../context/AuthContext';
+import {AuthPage} from './AuthPage';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import {
-  clearAdminSession,
+  isVerifiedAdmin,
   fetchAdminOverview,
-  getSavedAdminToken,
   replyToUserFeedback,
-  verifyAdminPasscode,
 } from '../services/feedbackService';
 import { FeedbackItem, RegisteredAccountSummary } from '../types';
 import {
@@ -19,20 +19,20 @@ import {
   Search,
   RefreshCw,
   Loader2,
-  Lock,
+
   Scan,
 } from 'lucide-react';
 
 interface AdminPageProps {
   onExitAdmin: () => void;
-  onWrongPasscode: () => void;
+
 }
 
-export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPasscode }) => {
+export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin }) => {
   const { t } = useTheme();
-  const [authorized, setAuthorized] = useState<boolean>(Boolean(getSavedAdminToken()));
-  const [passcodeInput, setPasscodeInput] = useState('');
-  const [verifying, setVerifying] = useState(false);
+  const {firebaseUser,logout}=useAuth();
+  const authorized=isVerifiedAdmin(firebaseUser);
+  const [errors,setErrors]=useState<string[]>([]);
 
   const [activeTab, setActiveTab] = useState<'feedback' | 'accounts'>('feedback');
   const [loading, setLoading] = useState(false);
@@ -57,11 +57,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
       setAccounts(data.accounts || []);
       setFeedback(data.feedback || []);
       setStats(data.stats);
-      setAuthorized(true);
-    } catch (err: any) {
-      if (err?.message === 'ADMIN_UNAUTHORIZED') {
-        setAuthorized(false);
-      }
+      setErrors(data.errors);
+    } catch {
+      setErrors(['Accounts','Feedback']);
     } finally {
       setLoading(false);
     }
@@ -72,24 +70,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
       void loadOverview();
     }
   }, [authorized]);
-
-  const handlePasscodeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!passcodeInput.trim() || verifying) return;
-    setVerifying(true);
-    try {
-      const res = await verifyAdminPasscode(passcodeInput.trim());
-      if (res.verified) {
-        setAuthorized(true);
-      } else {
-        onWrongPasscode();
-      }
-    } catch {
-      onWrongPasscode();
-    } finally {
-      setVerifying(false);
-    }
-  };
 
   const handleSendReply = async (fbId: string) => {
     const replyText = (replyDrafts[fbId] || '').trim();
@@ -114,8 +94,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
   };
 
   const handleLogoutAdmin = () => {
-    clearAdminSession();
-    setAuthorized(false);
+    void logout();
     onExitAdmin();
   };
 
@@ -130,45 +109,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
     );
   }, [accounts, searchQuery]);
 
-  if (!authorized) {
-    return (
-      <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
-        <div className="w-full max-w-sm bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-lg font-extrabold font-['Outfit']">{t.adminPasscodeTitle}</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{t.adminPasscodeDesc}</p>
-            </div>
-          </div>
-          <form onSubmit={handlePasscodeSubmit} className="space-y-3">
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                inputMode="numeric"
-                required
-                placeholder={t.adminPasscodePlaceholder}
-                value={passcodeInput}
-                onChange={(e) => setPasscodeInput(e.target.value)}
-                className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#0D1320] border border-slate-200 dark:border-slate-800 text-sm font-mono tracking-widest focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={!passcodeInput.trim() || verifying}
-              className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
-            >
-              {verifying && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{t.adminUnlockBtn}</span>
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
+  if (!firebaseUser) return <AuthPage adminOnly noticeMessage="Admin dashboard · Sign in with your verified administrator account." />;
+  if (!authorized) return (
+    <section className="max-w-md mx-auto p-6 space-y-4">
+      <h2 className="font-bold text-xl">Admin access required</h2>
+      <p>This account does not have administrator access.</p>
+      <button className="rounded-xl bg-emerald-700 text-white p-3" onClick={()=>void logout()}>Sign in with another account</button>
+      <button className="block underline" onClick={onExitAdmin}>Back to home</button>
+    </section>
+  );
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 pb-28 md:pb-12 transition-colors">
@@ -206,6 +155,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
         </div>
       </div>
 
+      {errors.length>0 && <p role="alert" className="mx-auto max-w-6xl p-4 text-amber-800 dark:text-amber-200">
+        Could not load {errors.join(' and ')}. Check your connection and Firestore permissions.
+      </p>}
       {statusToast && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl">
           {statusToast}
@@ -221,7 +173,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
               <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
             <p className="text-2xl font-extrabold font-['Outfit'] tabular-nums text-slate-900 dark:text-white mt-1.5">
-              {stats.totalAccounts}
+              {errors.includes('Accounts') ? '—' : stats.totalAccounts}
             </p>
           </div>
 
@@ -231,7 +183,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
               <MessageSquare className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
             </div>
             <p className="text-2xl font-extrabold font-['Outfit'] tabular-nums text-slate-900 dark:text-white mt-1.5">
-              {stats.totalFeedback}
+              {errors.includes('Feedback') ? '—' : stats.totalFeedback}
             </p>
           </div>
 
@@ -241,7 +193,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
               <Clock className="w-4 h-4 text-amber-500" />
             </div>
             <p className="text-2xl font-extrabold font-['Outfit'] tabular-nums text-amber-600 dark:text-amber-400 mt-1.5">
-              {stats.pendingFeedback}
+              {errors.includes('Feedback') ? '—' : stats.pendingFeedback}
             </p>
           </div>
 
@@ -251,7 +203,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
               <Scan className="w-4 h-4 text-teal-600 dark:text-teal-400" />
             </div>
             <p className="text-2xl font-extrabold font-['Outfit'] tabular-nums text-emerald-600 dark:text-emerald-400 mt-1.5">
-              {stats.totalScansStored}
+              {errors.includes('Accounts') ? '—' : stats.totalScansStored}
             </p>
           </div>
         </div>
@@ -290,7 +242,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
         {/* Tab 1: Feedback & Private Replies */}
         {activeTab === 'feedback' && (
           <div className="space-y-4">
-            {loading && feedback.length === 0 ? (
+            {errors.includes('Feedback') ? <p className="p-4">Feedback unavailable</p> : loading && feedback.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">{t.loading}</div>
             ) : feedback.length === 0 ? (
               <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
@@ -399,7 +351,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
               />
             </div>
 
-            {filteredAccounts.length === 0 ? (
+            {errors.includes('Accounts') ? <p className="p-4">Accounts unavailable</p> : filteredAccounts.length === 0 ? (
               <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
                 <Users className="w-8 h-8 text-slate-400 mx-auto" />
                 <p className="text-xs text-slate-500 dark:text-slate-400">{t.adminNoAccountsYet}</p>
@@ -427,7 +379,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onExitAdmin, onWrongPassco
                           </td>
                           <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{acc.email}</td>
                           <td className="px-4 py-3 uppercase text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                            {acc.provider}
+                            {acc.provider==='unknown'?'—':acc.provider}
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums font-bold text-slate-900 dark:text-white">
                             {acc.totalScans || 0}

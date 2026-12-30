@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom';
 import {extendedCount} from '../db/localFoodDb';
 import {themes,darkPalette} from '../context/ThemeContext';
 import React, { useEffect, useState } from 'react';
@@ -592,6 +593,9 @@ export const SettingsPage: React.FC = () => {
                   <div>
                     <span className="font-bold text-slate-900 dark:text-white block">{t.privacyEncryption}</span>
                     <p className="text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{t.privacyDesc}</p>
+                    <Link to="/privacy" className="block py-2 underline">Privacy policy</Link>
+                    <Link to="/delete-account" className="block py-2 underline">Delete account</Link>
+                    <p>Check ingredients and allergens on the package. NutriScan is not a medical device and does not diagnose, treat, cure or prevent medical conditions. Consult a healthcare professional for medical advice.</p>
                   </div>
                 </div>
 

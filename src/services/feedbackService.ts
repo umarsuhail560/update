@@ -1,7 +1,7 @@
 import {
   collection,
   doc,
-  getDocs,
+  getDocs, getDocsFromServer,
   query,
   setDoc,
   updateDoc,
@@ -11,7 +11,7 @@ import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { FeedbackItem, RegisteredAccountSummary, UserProfile } from '../types';
 
 const GUEST_SENDER_KEY = 'nutriscan_guest_sender_id';
-const ADMIN_TOKEN_KEY = 'nutriscan_admin_token';
+
 
 export function getOrCreateGuestSenderId(): string {
   try {
@@ -142,49 +142,6 @@ export async function fetchMyFeedback(senderUid: string): Promise<FeedbackItem[]
 
 // --- Admin Authentication & Actions ---
 
-export function getSavedAdminToken(): string | null {
-  try {
-    return sessionStorage.getItem(ADMIN_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function clearAdminSession(): void {
-  try {
-    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-  } catch {
-    // ignore
-  }
-}
-
-export async function verifyAdminPasscode(passcode: string): Promise<{
-  verified: boolean;
-  token?: string;
-  adminName?: string;
-}> {
-  const res = await fetch('/api/admin/verify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ passcode }),
-  });
-
-  if (!res.ok) {
-    return { verified: false };
-  }
-
-  const data = await res.json();
-  if (data.verified && data.token) {
-    try {
-      sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
-    } catch {
-      // ignore storage errors
-    }
-    return { verified: true, token: data.token, adminName: data.adminName || 'Umar Suhail' };
-  }
-  return { verified: false };
-}
-
 export interface AdminOverviewResponse {
   adminName: string;
   accounts: RegisteredAccountSummary[];
@@ -197,107 +154,47 @@ export interface AdminOverviewResponse {
   };
 }
 
-export async function fetchAdminOverview(): Promise<AdminOverviewResponse> {
-  const token = getSavedAdminToken();
-  if (!token) {
-    throw new Error('ADMIN_UNAUTHORIZED');
-  }
 
-  const res = await fetch('/api/admin/overview', {
-    headers: {
-      'x-admin-token': token,
-    },
-  });
-
-  if (res.status === 401) {
-    clearAdminSession();
-    throw new Error('ADMIN_UNAUTHORIZED');
-  }
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Failed to load admin overview');
-  }
-
-  const serverData = (await res.json()) as AdminOverviewResponse;
-
-  // If browser is ALSO signed in as Firebase bootstrapped admin (umarsuhail560@gmail.com), merge any Firestore-only users/feedback
-  if (auth.currentUser?.email === 'umarsuhail560@gmail.com' && auth.currentUser?.emailVerified) {
-    try {
-      const usersSnap = await getDocs(collection(db, 'users'));
-      const accountMap = new Map<string, RegisteredAccountSummary>();
-      for (const acc of serverData.accounts) accountMap.set(acc.uid, acc);
-
-      usersSnap.forEach((docSnap) => {
-        const u = docSnap.data() as UserProfile;
-        if (u?.uid && !accountMap.has(u.uid)) {
-          accountMap.set(u.uid, {
-            uid: u.uid,
-            displayName: u.displayName || 'NutriScan User',
-            email: u.email || '',
-            photoURL: u.photoURL || null,
-            provider: 'google',
-            totalScans: u.totalScans || 0,
-            healthyScansCount: u.healthyScansCount || 0,
-            unhealthyScansCount: u.unhealthyScansCount || 0,
-            createdAt: u.createdAt || new Date().toISOString(),
-            lastActiveAt: u.createdAt || new Date().toISOString(),
-          });
-        }
-      });
-
-      const mergedAccounts = Array.from(accountMap.values()).sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-      serverData.accounts = mergedAccounts;
-      serverData.stats.totalAccounts = mergedAccounts.length;
-    } catch {
-      // Server overview already has synced accounts
-    }
-  }
-
-  return serverData;
+export function isVerifiedAdmin(user: {email: string | null; emailVerified: boolean} | null) {
+  return !!user?.emailVerified && user.email === 'umarsuhail560@gmail.com';
 }
 
-export async function replyToUserFeedback(feedbackId: string, reply: string): Promise<FeedbackItem> {
-  const token = getSavedAdminToken();
-  if (!token) {
-    throw new Error('ADMIN_UNAUTHORIZED');
-  }
-
-  const res = await fetch(`/api/admin/feedback/${encodeURIComponent(feedbackId)}/reply`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-admin-token': token,
-    },
-    body: JSON.stringify({ reply }),
-  });
-
-  if (res.status === 401) {
-    clearAdminSession();
-    throw new Error('ADMIN_UNAUTHORIZED');
-  }
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Failed to send reply');
-  }
-
-  const data = await res.json();
-
-  // Mirror reply to Firestore if signed in as Firebase admin
-  if (auth.currentUser?.email === 'umarsuhail560@gmail.com' && auth.currentUser?.emailVerified) {
-    try {
-      await updateDoc(doc(db, 'feedback', feedbackId), {
-        adminReply: reply.trim(),
-        repliedAt: data.item?.repliedAt || new Date().toISOString(),
-        status: 'replied',
+// Firestore enforces access on the server. Never use cached lists after a sign-out.
+export async function fetchAdminOverview() {
+  if (!isVerifiedAdmin(auth.currentUser)) throw new Error('ADMIN_UNAUTHORIZED');
+  const [users,messages] = await Promise.allSettled([
+    getDocsFromServer(collection(db,'users')),
+    getDocsFromServer(collection(db,'feedback'))
+  ]);
+  const accounts: RegisteredAccountSummary[]=[];
+  const feedback: FeedbackItem[]=[];
+  const errors:string[]=[];
+  if (users.status==='fulfilled') {
+    for(const entry of users.value.docs){
+      const u=entry.data() as UserProfile;
+      accounts.push({
+        uid:entry.id, displayName:u.displayName || 'NutriScan User', email:u.email || '',
+        photoURL:u.photoURL || null, provider:'unknown',
+        totalScans:u.totalScans || 0, healthyScansCount:u.healthyScansCount || 0,
+        unhealthyScansCount:u.unhealthyScansCount || 0,
+        createdAt:u.createdAt || '',lastActiveAt:''
       });
-    } catch {
-      // ignore if doc only exists in backend store
     }
-  }
+  } else errors.push('Accounts');
+  if (messages.status==='fulfilled') {
+    for(const entry of messages.value.docs) feedback.push({...entry.data(),id:entry.id} as FeedbackItem);
+    feedback.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  } else errors.push('Feedback');
+  return {accounts,feedback,errors,stats:{
+    totalAccounts:accounts.length,totalFeedback:feedback.length,
+    pendingFeedback:feedback.filter(item=>item.status!=='replied').length,
+    totalScansStored:accounts.reduce((sum,u)=>sum+u.totalScans,0)
+  }};
+}
 
-  return data.item;
+export async function replyToUserFeedback(feedbackId:string,reply:string) {
+  if (!isVerifiedAdmin(auth.currentUser)) throw new Error('ADMIN_UNAUTHORIZED');
+  const changes={adminReply:reply.trim(),repliedAt:new Date().toISOString(),status:'replied' as const};
+  await updateDoc(doc(db,'feedback',feedbackId),changes);
+  return changes;
 }

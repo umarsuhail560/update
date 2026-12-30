@@ -74,7 +74,7 @@ interface StoreData {
   contributedProducts?: Record<string, any>; // keyed by barcode
 }
 
-const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '313178';
+const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '';
 const ADMIN_TOKEN_SECRET = crypto
   .createHash('sha256')
   .update(`${ADMIN_PASSCODE}_nutriscan_umar_suhail_admin_secret`)
@@ -93,7 +93,7 @@ function signAdminToken(): string {
 }
 
 function verifyAdminToken(token: string | undefined): boolean {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
+  if (!ADMIN_PASSCODE || !token || typeof token !== 'string' || !token.includes('.')) return false;
   const [payload, sig] = token.split('.');
   if (!payload || !sig) return false;
   const expected = crypto.createHmac('sha256', ADMIN_TOKEN_SECRET).update(payload).digest('base64url');
@@ -697,9 +697,10 @@ app.get('/api/feedback/my', (req, res) => {
   }
 });
 
-// Admin Passcode Verification (Passcode: 313178)
+// Admin passcode verification
 app.post('/api/admin/verify', (req, res) => {
   const passcode = String(req.body?.passcode ?? '').trim();
+  if (!ADMIN_PASSCODE) return res.status(503).json({error:'Admin sign-in is not configured'});
   if (passcode !== ADMIN_PASSCODE) {
     return res.status(401).json({
       verified: false,
