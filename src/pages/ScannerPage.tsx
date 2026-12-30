@@ -50,6 +50,9 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [categoryHint, setCategoryHint] = useState<FoodCategory | ''>('');
   const [userPrompt, setUserPrompt] = useState<string>('');
   const [analyzing, setAnalyzing] = useState<boolean>(false);
+  useEffect(() => {
+    if (error) document.getElementById('scan-warning')?.scrollIntoView({block:'center'});
+  }, [error]);
   const [mlOutcome, setMlOutcome] = useState<OfflineImageAnalysisOutcome | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   useEffect(()=>{if(mlOutcome) resultRef.current?.scrollIntoView({block:'start'});},[mlOutcome]);
@@ -116,6 +119,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     if (ctx) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      setError(null);
       setSelectedImage(dataUrl);
       setMlOutcome(null);
       stopCamera();
@@ -127,6 +131,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     if (file) {
       const reader = new FileReader();
       reader.onload = () => {
+        setError(null);
         setSelectedImage(reader.result as string);
         setMlOutcome(null);
       };
@@ -254,7 +259,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
         {error && (
-          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+          <div id="scan-warning" role="alert" className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-500 flex-shrink-0" />
             <span>{error}</span>
           </div>

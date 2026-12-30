@@ -1,3 +1,4 @@
+import { packageWarning } from './packageGuard';
 import { CatalogProduct, FoodCategory, FoodScan, MLPredictionSummary } from '../types';
 import { cleanBarcodeDigits, FOOD_CATEGORIES, isValidGS1Barcode, normalizeCatalogProduct } from '../utils/catalogUtils';
 import {
@@ -287,19 +288,6 @@ export async function analyzeProductImageOffline(
   }
 
   const readLabel=()=>withTimeout(runOfflineOCR(rawImageDataUrl),60000,'Local OCR');
-  if (imgEl && hasChocoFamilyPanel(imgEl)) {
-    const read=await readLabel().catch(()=>null);
-    return {
-      scan:null, exactIdentified:false, candidateProducts:[], ocrRawText:read?.text || '',lines:read?.lines,
-      suggestedName:'Cadbury Oreo Choco Crème Family Pack',
-      mlSummary:{
-        predictedCategory:'Biscuits & Cookies', categoryConfidence:0, topCategories:[],
-        exactMatchConfidence:0, ocrUsed:!!read?.text, ocrConfidence:read?.confidence || 0,
-        inferenceTimeMs:Math.round(performance.now()-start), modelUsed:'Wrapper pattern match',
-        honestNote:'Check the pack weight. Scan the barcode or upload the nutrition panel for this pack’s details.'
-      }
-    };
-  }
   let oreoScore=-Infinity;
   let packageCategory:FoodCategory|null=null;
   let catalogMatch:Promise<Awaited<ReturnType<typeof catalogVisualMatch>>|null>=Promise.resolve(null);
@@ -344,6 +332,22 @@ export async function analyzeProductImageOffline(
     console.warn('[OfflineOCR] Tesseract OCR skipped/fallback:', err);
   }
 
+  const warning = packageWarning(mobileNetPredictions, ocrText, parsedOcr.extractedNutrientCount, parsedOcr.ingredients.length);
+  if (warning) throw new Error(warning);
+
+  if (imgEl && hasChocoFamilyPanel(imgEl)) {
+    const read={text:ocrText,confidence:ocrConfidence,lines};
+    return {
+      scan:null, exactIdentified:false, candidateProducts:[], ocrRawText:read?.text || '',lines:read?.lines,
+      suggestedName:'Cadbury Oreo Choco Crème Family Pack',
+      mlSummary:{
+        predictedCategory:'Biscuits & Cookies', categoryConfidence:0, topCategories:[],
+        exactMatchConfidence:0, ocrUsed:!!read?.text, ocrConfidence:read?.confidence || 0,
+        inferenceTimeMs:Math.round(performance.now()-start), modelUsed:'Wrapper pattern match',
+        honestNote:'Check the pack weight. Scan the barcode or upload the nutrition panel for this pack’s details.'
+      }
+    };
+  }
   // Task A: Category classification
   const catalogResult=await catalogMatch;
   visualCode=catalogResult?.code || visualCode;
