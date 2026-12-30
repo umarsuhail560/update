@@ -6,7 +6,7 @@ const interfaceText = /\b(?:taskbar|sign in|new tab|file explorer|address bar|ht
 
 export function packageWarning(predictions: Prediction[], text: string, nutrients: number, ingredients: number) {
   const mass = (pattern: RegExp) => predictions.reduce((sum,p)=>sum+(pattern.test(p.className)?p.probability:0),0);
-  const ui = new Set(text.toLowerCase().match(interfaceText) ?? []).size;
+  const ui = new Set(text.toLowerCase().replace(/(?:https?:\/\/|www\.)\S+/g, ' ').match(interfaceText) ?? []).size;
   const screen = mass(devices);
   if (screen >= .45 || (screen >= .08 && ui >= 1) || ui >= 3)
     return 'This looks like a screen or electronic device. Photograph the food package directly or scan its barcode.';

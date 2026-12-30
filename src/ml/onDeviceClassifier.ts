@@ -475,12 +475,11 @@ export async function analyzeProductImageOffline(
   // Task D: If nutrition facts or ingredient list were read via OCR, build an honest OCR-based scan
   if (parsedOcr.extractedNutrientCount >= 3 && ocrConfidence >= 50) {
     const inferredName =
-      options.userPrompt?.trim() ||
       (predictedCategory ? `${predictedCategory} (OCR Label Scan)` : 'Packaged Food (OCR Label Scan)');
 
     const ocrProduct = normalizeCatalogProduct({
       id: `ocr_${Date.now()}`,
-      barcode: parsedOcr.detectedBarcode || `OCR${Date.now().toString().slice(-8)}`,
+      barcode: parsedOcr.detectedBarcode || '',
       productName: inferredName,
       brand: 'Label Read via Offline OCR',
       category: predictedCategory || 'Pantry Staples',
@@ -501,6 +500,11 @@ export async function analyzeProductImageOffline(
       analysisSource: 'offline_ocr',
       imageOverride: compressedImage,
     });
+
+    if (!predictedCategory) {
+      delete scan.category;
+      scan.alternatives = [];
+    }
 
     const mlSummary: MLPredictionSummary = {
       predictedCategory,
