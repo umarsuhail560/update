@@ -18,7 +18,7 @@ import {
   XCircle,
   Info,
   ChevronDown,
-  ChevronUp,
+  ChartColumn, ListChecks, Gauge, Users, Sprout,
   ArrowLeft,
   Package,
   Volume2,
@@ -40,6 +40,20 @@ interface ResultPageProps {
   onScanUpdated?: (scan: FoodScan) => void;
 }
 
+function ReportSection({id,title,hint,icon:Icon,open,onToggle,children}:{
+  id:string; title:string; hint:string; icon:typeof Info; open:boolean;
+  onToggle:()=>void; children:React.ReactNode;
+}) {
+  return <section className="report-section" id={'report-'+id} tabIndex={-1}>
+    <button type="button" aria-controls={'body-'+id} aria-expanded={open} onClick={onToggle}>
+      <span className="report-symbol"><Icon size={21}/></span>
+      <span><strong>{title}</strong><small>{open?'Hide details':hint}</small></span>
+      <ChevronDown size={20}/>
+    </button>
+    <div className="report-content" hidden={!open} id={'body-'+id}>{children}</div>
+  </section>;
+}
+
 export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpdated }) => {
   const navigate = useNavigate();
   const { userProfile } = useAuth();
@@ -58,7 +72,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
   } = useSpeech();
 
   const [isFavorite, setIsFavorite] = useState<boolean>(scan?.isFavorite || false);
-  const [expandIngredients, setExpandIngredients] = useState<boolean>(false);
+  const [expanded,setExpanded]=useState<string[]>([]);
   const [shareSuccess, setShareSuccess] = useState<boolean>(false);
   const [showVoiceModal, setShowVoiceModal] = useState<boolean>(false);
   const [labelView,setLabelView] = useState(false);
@@ -125,7 +139,14 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
   const warnings = scan.warnings || [];
   const alternatives = scan.alternatives || [];
 
-  const dailyRefs = buildDailyReferences(scan, t);
+  const dailyRefs = buildDailyReferences(scan, t).filter(item=>/\d/.test(item.rawValue));
+  const sections=['facts','ingredients','diet','groups','advice','questions'];
+  if(scan.scoreBreakdown) sections.push('score');
+  const allOpen=sections.every(id=>expanded.includes(id));
+  const disclosure=(id:string)=>({
+    id,open:expanded.includes(id),
+    onToggle:()=>setExpanded(previous=>previous.includes(id)?previous.filter(k=>k!==id):[...previous,id])
+  });
   const dietaryMatches = evaluateDietaryMatches(scan, dietaryPrefs, t);
 
   const handleReadToggle = async () => {
@@ -325,7 +346,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
             <nav aria-label="Product details" className="report-links">
               {[['facts',t.nutritionFacts],['ingredients',t.ingredientsAdditiveAnalysis],...(scan.scoreBreakdown ? [['score','Score details']] : [])].map(([id,title]) =>
                 <button key={id} onClick={()=>{
-                  if(id==='ingredients') setExpandIngredients(true);
+                  setExpanded(previous=>previous.includes(id)?previous:[...previous,id]);
                   requestAnimationFrame(()=>{
                     const panel=document.getElementById('report-'+id);
                     panel?.focus({preventScroll:true});
@@ -434,7 +455,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
           </div>
 
           {/* Right Dossier Column */}
-          <div className="lg:col-span-7 space-y-5">
+          <div className="lg:col-span-7 space-y-3 min-w-0">
             {((scan.scoreBreakdown?.completeness.missingFields.length || 0) > 0 ||
               (scan.ingredientReport?.missingInfoNotices.length || 0) > 0) && (
               <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 space-y-1">
@@ -457,17 +478,30 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
               </div>
             )}
 
-            {/* Nutrition Facts & Daily Guideline Card */}
-            <div id="report-facts" tabIndex={-1} className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
-                  {t.nutritionFacts}
-                </h3>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {t.per} {scan.servingSize || '100g'}
-                </span>
-              </div>
+            {allergens.length>0 && <div className="reported-allergens"><AlertTriangle size={18}/><div>
+              <strong>{t.allergenLabel}</strong><p>{allergens.join(' · ')}</p>
+            </div></div>}
+              {warnings.length > 0 && (
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 space-y-2">
+                  <h4 className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4" /> {t.warningsPrecautions}
+                  </h4>
+                  <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                    {warnings.map((w, i) => (
+                      <li key={i}>• {w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
+            <div className="report-heading">
+              <h2>Explore this scan</h2>
+              <button type="button" onClick={()=>setExpanded(allOpen?[]:sections)}>
+                {allOpen?'Hide all details':'Show all details'}
+              </button>
+            </div>
+            <ReportSection {...disclosure('facts')} title={t.nutritionFacts} icon={ChartColumn}
+              hint={t.per+' '+(scan.servingSize || '100g')+' · '+t.dailyGuidelineTitle}>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0D1320]">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">{t.calories}</span>
@@ -533,27 +567,19 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
                       <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${item.barColor}`}
-                          style={{ width: `${Math.max(4, item.percent)}%` }}
+                          style={{ width: `${Math.min(100, item.percent)}%` }}
                         />
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
-            </div>
+            </ReportSection>
 
-            {/* Explainable Health Score Breakdown */}
             {scan.scoreBreakdown && (
-              <div id="report-score" tabIndex={-1} className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
-                    Score Calculation
-                  </h3>
-                  <span className="text-[11px] font-mono text-slate-400">
-                    {scan.scoreBreakdown.formulaVersion}
-                  </span>
-                </div>
-
+              <ReportSection {...disclosure('score')} title="How the score works" icon={Gauge}
+                hint={scan.healthScore+'/100 · '+t.grade+' '+scan.grade}>
+                <small>{scan.scoreBreakdown.formulaVersion}</small>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0D1320]">
                     <span className="text-[11px] text-slate-500 block">Baseline</span>
@@ -591,16 +617,12 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
                     ))}
                   </ul>
                 )}
-              </div>
+              </ReportSection>
             )}
 
-            {/* Personal Dietary Match */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit'] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>{t.dietaryMatchTitle}</span>
-                </h3>
+            <ReportSection {...disclosure('diet')} title={t.dietaryMatchTitle} icon={ShieldCheck}
+              hint="Review your food preferences">
+              <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={() => navigate('/settings')}
@@ -639,25 +661,10 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
                   ))}
                 </div>
               )}
-            </div>
+            </ReportSection>
 
-            {/* Expandable Ingredients & Structured Additive/Allergen Summary */}
-            <div id="report-ingredients" tabIndex={-1} className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
-              <button
-                type="button"
-                aria-expanded={expandIngredients} onClick={() => setExpandIngredients(!expandIngredients)}
-                className="w-full flex items-center justify-between text-left min-h-[44px]"
-              >
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
-                  {t.ingredientsAdditiveAnalysis}
-                </h3>
-                {expandIngredients ? (
-                  <ChevronUp className="w-4 h-4 text-slate-500" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-slate-500" />
-                )}
-              </button>
-
+            <ReportSection {...disclosure('ingredients')} title={t.ingredientsAdditiveAnalysis} icon={ListChecks}
+              hint={ingredients.length ? ingredients.length+' ingredients listed' : 'Ingredient list unavailable'}>
               {additiveRows.length > 0 && (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl bg-slate-50 dark:bg-[#0D1320] px-3.5 text-xs">
                   {additiveRows.map((row) => (
@@ -671,7 +678,6 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
                 </div>
               )}
 
-              {expandIngredients && (
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3 text-xs">
                   <div>
                     <p className="font-semibold text-slate-800 dark:text-slate-200 mb-1">
@@ -726,13 +732,14 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
                     </div>
                   )}
                 </div>
-              )}
-            </div>
+            </ReportSection>
 
-            {/* Population Suitability */}
-            <SuitabilityGrid suitability={scan.suitability} />
+            <ReportSection {...disclosure('groups')} title={t.populationSuitability} icon={Users} hint="View guidance by group">
+              <SuitabilityGrid suitability={scan.suitability} />
+            </ReportSection>
 
-            {/* Positives / Watch-outs / Warnings / Daily Advice */}
+            <ReportSection {...disclosure('advice')} title="Highlights and alternatives" icon={Sprout}
+              hint="Strengths, things to watch and swaps">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {goodPoints.length > 0 && (
                 <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 space-y-2">
@@ -755,19 +762,6 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
                   <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
                     {badPoints.map((pt, i) => (
                       <li key={i}>• {pt}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {warnings.length > 0 && (
-                <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 space-y-2">
-                  <h4 className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4" /> {t.warningsPrecautions}
-                  </h4>
-                  <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                    {warnings.map((w, i) => (
-                      <li key={i}>• {w}</li>
                     ))}
                   </ul>
                 </div>
@@ -799,16 +793,10 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
               </div>
             )}
 
-            {/* Quick Nutrition Q&A */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 space-y-3.5">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit'] flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>{t.askNutritionist}</span>
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t.askNutritionistDesc}</p>
-              </div>
+            </ReportSection>
 
+            <ReportSection {...disclosure('questions')} title={t.askNutritionist} icon={MessageSquare}
+              hint={t.askNutritionistDesc}>
               <div className="flex flex-wrap gap-2">
                 {[t.quickQKids, t.quickQWeight, t.quickQSwap, t.quickQTime].map((q) => (
                   <button
@@ -875,7 +863,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
                   ))}
                 </div>
               )}
-            </div>
+            </ReportSection>
 
             {/* Bottom Actions */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

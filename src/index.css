@@ -414,3 +414,30 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
  .macro-row b i {animation:grow-macro .5s ease-out}
 }
 @keyframes grow-macro {from{transform:scaleX(0)}}
+
+.report-heading,.reported-allergens {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.reported-allergens {justify-content:flex-start;align-items:flex-start;background:#fff0c9;color:#633511;padding:16px;border-radius:20px;font-size:14px;overflow-wrap:anywhere}
+.reported-allergens svg {flex-shrink:0;margin-top:2px}
+.report-heading {padding-top:6px}
+.report-heading h2 {font-size:20px;font-weight:650;letter-spacing:-.04em;line-height:1.15}
+.report-heading button {background:#dce8ff;color:#183e8a;font-size:13px;font-weight:650;border-radius:15px;min-height:44px;padding:8px 12px;flex:none}
+.product-report .report-section[id] {--badge:#d1f9e7;--glyph:#0b654c;overflow:hidden;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--ink);scroll-margin-top:90px}
+#report-score[id],#report-groups[id] {--badge:#e7dfff;--glyph:#6241b5}
+#report-diet[id],#report-advice[id] {--badge:#ffe7c7;--glyph:#864210}
+#report-ingredients[id],#report-questions[id] {--badge:#d9e7ff;--glyph:#254da4}
+.report-section>button {width:100%;display:grid;align-items:center;grid-template-columns:44px 1fr 22px;text-align:start;gap:12px;padding:16px}
+.report-symbol {display:grid;place-items:center;background:var(--badge);color:var(--glyph);width:44px;height:44px;border-radius:15px}
+.report-section>button strong,.report-section>button small {display:block;overflow-wrap:anywhere}
+.report-section>button strong {font-size:16px;line-height:1.22;letter-spacing:-.02em}
+.report-section>button small {font-size:13px;line-height:1.4;margin-top:4px;color:var(--sub)}
+.report-section>button[aria-expanded=true]>svg {transform:rotate(180deg)}
+.report-content {padding:16px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.report-content[hidden] {display:none}
+.report-content>*+* {margin-top:14px}
+.report-content .text-xs {font-size:14px;line-height:1.55}
+.report-content .grid>* {min-width:0}
+.report-content .h-1\.5 {height:9px}
+@media(prefers-reduced-motion:no-preference){
+ .report-section>button>svg {transition:transform .25s}
+ .report-content:not([hidden]) {animation:card-in .24s ease-out}
+}
