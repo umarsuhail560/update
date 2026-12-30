@@ -1,6 +1,6 @@
-﻿# NutriScan AI 1.4 release checklist
+﻿# NutriScan AI 1.4.1 release checklist
 
-Package com.nutriscan.ai, version code 5, minimum API 24, target API 36.
+Package com.nutriscan.ai, version code 6, minimum API 24, target API 36.
 Use the APK for direct device tests. Use the AAB for Play internal testing.
 Keep the existing signing key and its password backed up securely outside the release directory.
 Check the package name, version code and upload certificate against Play Console before submitting.

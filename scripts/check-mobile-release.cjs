@@ -23,7 +23,7 @@ await check('result');
 await p.locator('.report-links button').nth(1).click();
 await p.locator('#report-ingredients button[aria-expanded=true]').first().waitFor();
 await p.goto(url+'/settings',{waitUntil:'domcontentloaded'});
-await p.getByText('App version 1.4').waitFor();
+await p.getByText('App version '+require('../src/release.json').version).waitFor();
 await check('settings');
 await p.goto(url+'/scan',{waitUntil:'domcontentloaded'});
 await p.locator('#scan-category').selectOption('Milk & Dairy');

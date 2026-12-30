@@ -1,7 +1,8 @@
 {
-  "version": "1.4",
-  "code": 5,
+  "version": "1.4.1",
+  "code": 6,
   "notes": [
+    "Clear stale scan matches and keep personal notes out of product names.",
     "Scan more package designs and catch likely screen photos.",
     "Swipe through recent scans and jump to ingredients or nutrition.",
     "See release notes and check for updates in Settings."

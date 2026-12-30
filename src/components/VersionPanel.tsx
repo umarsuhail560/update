@@ -40,6 +40,7 @@ export function VersionPanel({settings=false}:{settings?:boolean}) {
           available=!!reg.waiting && !!navigator.serviceWorker.controller;
         }
         if(!active || id!==generation) return;
+        setNext(undefined);
         setUseStore(fallback);
         setStatus(available?'available':'current');
         if(!available) return;
@@ -68,7 +69,7 @@ export function VersionPanel({settings=false}:{settings?:boolean}) {
     try {
       if(android) return await play.start();
       const reg=await navigator.serviceWorker.getRegistration();
-      if(!reg?.waiting) return window.location.reload();
+      if(!reg?.waiting) { setRetry(n=>n+1); return; }
       navigator.serviceWorker.addEventListener('controllerchange',()=>window.location.reload(),{once:true});
       reg.waiting.postMessage({type:'SKIP_WAITING'});
     } catch {
