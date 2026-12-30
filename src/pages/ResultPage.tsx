@@ -404,18 +404,13 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
               </button>
             </div>
 
-            {/* Macro Donut Chart */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit']">
-                {t.macronutrientBreakdown}
-              </h3>
               <NutritionPieChart
                 protein={scan.protein}
                 fat={scan.fat}
                 carbs={scan.carbohydrates}
                 sugar={scan.sugar}
               />
-            </div>
+
 
             {!scan.ingredients?.length && <p role="note" className="rounded-xl bg-amber-100 p-3 text-sm text-amber-950">Ingredients unavailable. Check the package for allergens and dietary restrictions.</p>}
             {scan.mlPrediction && (
