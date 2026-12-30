@@ -1,3 +1,4 @@
+import type React from 'react';
 import {useState} from 'react';
 import {ChartNoAxesColumn,ChartPie} from 'lucide-react';
 import {useTheme} from '../context/ThemeContext';
