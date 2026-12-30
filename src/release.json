@@ -1,8 +1,9 @@
 {
-  "version": "1.5.1",
-  "code": 9,
+  "version": "1.6.0",
+  "code": 10,
   "playDistribution": false,
   "notes": [
+    "Expand individual report cards or show all details. Switch between the macro ring and weight bars.",
     "Back returns to the right product, search filters and catalog page.",
     "Explore the new dashboard and switch between nutrient cards and label details on your scan report.",
     "Check for Android test updates from Settings and download the next APK from GitHub.",
