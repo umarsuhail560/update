@@ -1,3 +1,4 @@
+import { VersionPanel } from '../components/VersionPanel';
 import {Link} from 'react-router-dom';
 import {extendedCount} from '../db/localFoodDb';
 import {themes,darkPalette} from '../context/ThemeContext';
@@ -231,6 +232,7 @@ export const SettingsPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Diet, Allergies, Offline Database & App Install */}
           <div className="lg:col-span-6 space-y-5">
+            <VersionPanel settings />
             {/* Dietary Preferences */}
             <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white font-['Outfit'] flex items-center gap-2">

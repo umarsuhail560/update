@@ -1,3 +1,4 @@
+import { VersionPanel } from './components/VersionPanel';
 import {Capacitor} from '@capacitor/core';
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter, useLocation, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
@@ -160,6 +161,7 @@ function AppContent() {
       />
 
       <OfflineIndicator />
+      <VersionPanel />
 
       <PWAInstallModal />
 

@@ -1,3 +1,4 @@
+import release from './src/release.json';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -9,13 +10,16 @@ export default defineConfig(() => {
     optimizeDeps: { entries: ['index.html'] },
     plugins: [
       react(),
+      {name:'release-notes',generateBundle(){
+        this.emitFile({type:'asset',fileName:'release.json',source:JSON.stringify(release)});
+      }},
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         manifest: false,
         workbox: {
           globPatterns: ['line-ocr/*','models/mobilenet/*','models/package-vectors-*.bin','models/category-kernel.bin','**/*.{js,css,html,ico,png,svg,woff,woff2,json,wasm,gz}'],
-          globIgnores: ['**/products-catalog.json', '**/data/shards/*.json'],
+          globIgnores: ['**/release.json','**/products-catalog.json', '**/data/shards/*.json'],
           maximumFileSizeToCacheInBytes: 13 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],

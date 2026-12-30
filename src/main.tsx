@@ -9,6 +9,7 @@ import './index.css';
 if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
   registerSW({
     immediate: true,
+    onNeedRefresh() { window.dispatchEvent(new Event('nutriscan-update')); },
     onOfflineReady() {
       console.info('[NutriScan AI] App shell and offline assets are ready for offline use.');
     },
