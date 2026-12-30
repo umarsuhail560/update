@@ -460,5 +460,6 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
  .app-shell header>div>button:first-child div {flex:none}
  .app-shell header>div>button:first-child span {overflow:hidden;text-overflow:ellipsis}
 }
-@media(max-width:385px){.app-shell header>div>button:first-child span{display:none}}
+@media(max-width:385px){.app-shell header>div:has(.header-tools>.lucide-download, .header-tools .lucide-download)>button:first-child span{display:none}}
+@media(max-width:330px){.app-shell header>div>button:first-child span{display:none}}
 @media(min-width:768px) and (max-width:1350px){.header-tools>button span:not(.font-bold){display:none}}

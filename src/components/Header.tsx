@@ -38,7 +38,7 @@ export const Header: React.FC<HeaderProps> = ({
     const editing = document.querySelector('main .camera-frame img, main .scan-light') ||
       Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
         'main textarea, main input:not([type=hidden]):not([type=range]):not([type=checkbox]):not([type=radio])'
-      )).some(field => field.value && field.value !== field.defaultValue);
+      )).some(field => field.value.trim().length > 0);
     if (editing && !window.confirm({
       English:'Refresh and discard unsaved changes?', Spanish:'¿Actualizar y descartar los cambios sin guardar?',
       French:'Actualiser et perdre les modifications non enregistrées ?', German:'Aktualisieren und ungespeicherte Änderungen verwerfen?',
