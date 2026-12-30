@@ -171,11 +171,10 @@ function AppContent() {
 
       {barcodeLoading && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/75 backdrop-blur-sm p-6 text-white text-center space-y-3">
-          <div className="relative p-4 rounded-3xl bg-slate-900 border border-emerald-500/40 shadow-2xl">
-            <Barcode className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
-            <Loader2 className="w-6 h-6 text-emerald-400 animate-spin mx-auto" />
+          <div className="scan-light barcode-light" role="status">
+            <i aria-hidden="true" />
+            <div><Barcode size={44} className="mx-auto mb-3"/><strong>Looking up barcode</strong></div>
           </div>
-          <p className="text-sm font-bold font-['Outfit']">Looking up local product database...</p>
           <p className="text-xs text-slate-300 max-w-xs">{t.analyzingDetails}</p>
         </div>
       )}

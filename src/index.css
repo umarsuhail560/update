@@ -276,3 +276,21 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
   .app-shell header>div {padding-inline:10px}
   .app-shell header>div>button:first-child span {font-size:17px}
 }
+
+.scan-light {
+ position:absolute; inset:0; z-index:20; isolation:isolate; display:grid; align-items:end;
+ overflow:hidden; text-align:center; color:white; background:linear-gradient(#071c4140,#04143355 40%,#03132df5);
+}
+.scan-light i {position:absolute;inset:0;overflow:hidden;z-index:-1}
+.scan-light i::before,.scan-light i::after {content:"";position:absolute;inset:-32%;background:radial-gradient(ellipse at 36% 35%,#5fecffac,transparent 29%),radial-gradient(ellipse at 69% 55%,#276bffc7,transparent 34%),radial-gradient(ellipse at 45% 75%,#8855ff96,transparent 26%)}
+.scan-light i::after {inset:12% 0 auto;height:2px;background:linear-gradient(90deg,transparent,#92eeff,white,#92eeff,transparent);box-shadow:0 0 20px #2cbfff}
+.scan-light div {padding:18px 12px;background:linear-gradient(transparent,#001029e0);text-shadow:0 1px 4px #001335}
+.scan-light strong {font-size:clamp(17px,4vw,24px);letter-spacing:-.025em}
+.scan-light p {font-size:13px;line-height:1.45;color:#e4f3ff}
+.scan-light.barcode-light {position:relative;inset:auto;width:min(100%,320px);height:190px;border-radius:32px;align-items:center;background:#051936}
+@media(prefers-reduced-motion:no-preference) {
+ .scan-light i::before {animation:orbital-light 6s linear infinite}
+ .scan-light i::after {animation:scan-pass 2.6s ease-in-out infinite alternate}
+}
+@keyframes orbital-light {to {transform:rotate(360deg)}}
+@keyframes scan-pass {to {top:78%}}

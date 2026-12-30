@@ -271,14 +271,9 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           <div className="lg:col-span-7">
             <div className="camera-frame relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/80 dark:border-slate-800 aspect-[4/3] lg:aspect-[16/10] flex items-center justify-center shadow-sm">
               {analyzing && (
-                <div className="absolute inset-0 z-20 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3">
-                  <Loader2 className="w-10 h-10 text-emerald-400 animate-spin" />
-                  <div>
-                    <h4 className="text-base font-bold text-white font-['Outfit']">
-                      Analyzing Label Offline
-                    </h4>
-                    <p className="text-xs text-slate-300 mt-1">{t.analyzingDetails}</p>
-                  </div>
+                <div className="scan-light" role="status" aria-live="polite">
+                  <i aria-hidden="true" />
+                  <div><strong>Reading your label</strong><p>{t.analyzingDetails}</p></div>
                 </div>
               )}
 
