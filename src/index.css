@@ -444,3 +444,21 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
 
 .macro-studio .macro-head h3{min-width:0;color:white;font-size:16px}
 .macro-studio .macro-head>div{flex-shrink:0}
+
+.header-shortcut {position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--color-slate-100);color:var(--color-slate-700);cursor:pointer}
+.dark .header-shortcut {background:var(--color-slate-800);color:var(--color-slate-200)}
+.header-shortcut select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.header-shortcut:focus-within {outline:2px solid var(--accent);outline-offset:2px}
+.header-shortcut:active {background:var(--color-emerald-200);color:#113931}
+@media(prefers-reduced-motion:no-preference){button.header-shortcut:active svg{transform:rotate(150deg);transition:transform .25s}}
+@media(min-width:640px){.header-shortcut{width:40px;height:40px}}
+@media(max-width:767px){
+ .app-shell header .header-tools {gap:3px}
+ .header-tools>button:last-child {width:44px;padding-inline:0}
+ .header-tools>button:last-child span:not(.font-bold){display:none}
+ .app-shell header>div>button:first-child {flex-shrink:1;min-width:0}
+ .app-shell header>div>button:first-child div {flex:none}
+ .app-shell header>div>button:first-child span {overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:385px){.app-shell header>div>button:first-child span{display:none}}
+@media(min-width:768px) and (max-width:1350px){.header-tools>button span:not(.font-bold){display:none}}

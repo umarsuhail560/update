@@ -1,5 +1,6 @@
 import {darkPalette} from '../context/ThemeContext';
 import React from 'react';
+import {LANGUAGE_META} from '../i18n/translations';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -9,7 +10,7 @@ import {
   Sun,
   Moon,
   User as UserIcon,
-  Download,
+  Download, RefreshCw, Languages,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -28,7 +29,23 @@ export const Header: React.FC<HeaderProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
   const { userProfile, isGuest } = useAuth();
-  const { theme, toggleTheme, t } = useTheme();
+  const { theme, toggleTheme, language, setLanguage, t } = useTheme();
+  const refreshLabel = {
+    English:'Refresh', Spanish:'Actualizar', French:'Actualiser', German:'Aktualisieren',
+    Hindi:'रीफ़्रेश करें', Arabic:'تحديث'
+  }[language];
+  const refresh = () => {
+    const editing = document.querySelector('main .camera-frame img, main .scan-light') ||
+      Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+        'main textarea, main input:not([type=hidden]):not([type=range]):not([type=checkbox]):not([type=radio])'
+      )).some(field => field.value && field.value !== field.defaultValue);
+    if (editing && !window.confirm({
+      English:'Refresh and discard unsaved changes?', Spanish:'¿Actualizar y descartar los cambios sin guardar?',
+      French:'Actualiser et perdre les modifications non enregistrées ?', German:'Aktualisieren und ungespeicherte Änderungen verwerfen?',
+      Hindi:'रीफ़्रेश करें और बिना सहेजे बदलाव हटाएँ?', Arabic:'هل تريد التحديث وتجاهل التغييرات غير المحفوظة؟'
+    }[language])) return;
+    window.location.reload();
+  };
   const { isInstalled } = usePWAInstall();
 
   const navItems = [
@@ -51,6 +68,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Left: Brand Identity */}
         <button
           type="button"
+          aria-label={t.appName}
           onClick={() => navigate('/')}
           className="flex items-center gap-2 sm:gap-2.5 text-left focus:outline-none group flex-shrink-0 min-h-[44px]"
         >
@@ -89,7 +107,7 @@ export const Header: React.FC<HeaderProps> = ({
         </nav>
 
         {/* Right: Primary Action + Compact Touch Utility Cluster */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+        <div className="header-tools flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           <button
             type="button"
             onClick={() => navigate('/scan')}
@@ -112,6 +130,19 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
+          <button type="button" className="header-shortcut" title={refreshLabel}
+            aria-label={refreshLabel} onClick={refresh}>
+            <RefreshCw size={18} aria-hidden="true" />
+          </button>
+          <label className="header-shortcut" title={t.languageLabel}>
+            <Languages size={19} aria-hidden="true" />
+            <select aria-label={t.languageLabel} value={language}
+              onChange={event=>setLanguage(event.target.value)}>
+              {Object.entries(LANGUAGE_META).map(([name,meta])=>(
+                <option key={name} value={name} lang={meta.code} dir={meta.dir}>{meta.nativeName}</option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             onClick={toggleTheme}
@@ -149,6 +180,7 @@ export const Header: React.FC<HeaderProps> = ({
           ) : (
             <button
               type="button"
+              aria-label={t.signIn} title={t.signIn}
               onClick={onOpenAuth}
               className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
             >
