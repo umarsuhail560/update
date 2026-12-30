@@ -306,8 +306,8 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
 .product-report h1 {font-size:clamp(1.25rem,4vw,1.65rem);letter-spacing:-.03em}
 .product-report h3 {font-size:1.08rem;letter-spacing:-.018em}
 .product-report [id^=report-] {border-radius:24px;box-shadow:0 12px 36px -24px #132a5655;scroll-margin-top:96px;border-top:3px solid #40bda6}
-.product-report #report-ingredients {border-top-color:#8799ff}
-.product-report #report-score {border-top-color:#f5b560}
+
+
 .report-links {display:flex;flex-wrap:wrap;gap:8px}
 .report-links button {flex:1 1 90px;min-height:52px;font-size:14px;line-height:1.3;font-weight:600;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:17px;padding:10px;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:no-preference) {
@@ -388,12 +388,12 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
 }
 
 .macro-studio {background:linear-gradient(145deg,#142950,#111b38 65%,#123846);color:#fff;border-radius:26px;padding:18px;box-shadow:0 16px 36px -26px #132650;overflow-wrap:anywhere}
-.macro-studio header,.macro-studio header div,.macro-studio header button {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.macro-studio .macro-head,.macro-studio .macro-head div,.macro-studio .macro-head button {display:flex;align-items:center;justify-content:space-between;gap:8px}
 .macro-studio h3 {line-height:1.2;font-weight:650;letter-spacing:-.025em}
-.macro-studio header div {border-radius:15px;padding:3px;background:#020c2366;gap:0}
-.macro-studio header button {padding:11px;border-radius:12px;color:#bbcef1}
-.macro-studio header button:disabled {opacity:.4}
-.macro-studio header [aria-pressed=true] {color:#102546;background:#bdf8e3}
+.macro-studio .macro-head div {border-radius:15px;padding:3px;background:#020c2366;gap:0}
+.macro-studio .macro-head button {padding:11px;border-radius:12px;color:#bbcef1}
+.macro-studio .macro-head button:disabled {opacity:.4}
+.macro-studio .macro-head [aria-pressed=true] {color:#102546;background:#bdf8e3}
 .macro-orbit {position:relative;margin:16px auto 0;width:190px;max-width:100%;aspect-ratio:1;display:grid;place-items:center}
 .macro-orbit svg {position:absolute;inset:0;transform:rotate(-90deg)}
 .macro-orbit circle {cursor:pointer}
@@ -441,3 +441,6 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
  .report-section>button>svg {transition:transform .25s}
  .report-content:not([hidden]) {animation:card-in .24s ease-out}
 }
+
+.macro-studio .macro-head h3{min-width:0;color:white;font-size:16px}
+.macro-studio .macro-head>div{flex-shrink:0}

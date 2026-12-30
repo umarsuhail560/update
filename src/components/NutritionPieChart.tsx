@@ -21,13 +21,13 @@ export function NutritionPieChart({protein,fat,carbs,sugar}:Props) {
   const shares=grams.map(g=>total ? 100*(g??0)/total : 0);
   const selected=selection ?? shares.indexOf(Math.max(...shares));
   return <section className="macro-studio">
-    <header>
+    <div className="macro-head">
       <h3>{t.macronutrientBreakdown}</h3>
       <div>
         <button aria-label="Ring chart" disabled={!complete} aria-pressed={!showBars} onClick={()=>setBars(false)}><ChartPie size={19}/></button>
         <button aria-label="Bar chart" aria-pressed={showBars} onClick={()=>setBars(true)}><ChartNoAxesColumn size={19}/></button>
       </div>
-    </header>
+    </div>
     {!showBars && <div className="macro-orbit">
       <svg viewBox="0 0 180 180" aria-hidden="true">
         {shares.map((share,i)=>share>0 && <circle key={i} cx="90" cy="90" r="74" fill="none" pathLength="100"
