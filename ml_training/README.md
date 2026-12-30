@@ -56,3 +56,29 @@ Outputs generated under `./artifacts/`:
 - `labels.json`
 - `nutriscan_category_fp16.tflite` (for native Android TFLite / Capacitor integration)
 - `tfjs_category_model/` (`model.json` + binary shards for offline PWA WebGL/WASM inference)
+
+## Mobile package classifier
+
+Run from the repository root with Node 24, TensorFlow.js, jpeg-js, @tensorflow/tfjs-backend-wasm and Python with NumPy. Keep the local .tools feature cache and package-photos directory. The source is Open Food Facts contributors. The app ships vectors and weights. The training photos stay local.
+
+1. Set FULL_CATALOG=1 and USE_WASM=1 and run node ml_training/train_package_neighbors.cjs. This resumes extraction from available catalog image URLs.
+2. Run node ml_training/augment.cjs to generate cropped, dimmed and padded views from cached front photos.
+3. Run node ml_training/fit_catalog.cjs to rebuild the quantized nearest-neighbor index and linear baseline.
+4. Run python ml_training/train_network.py to evaluate three hidden-layer classifiers and combine them into one mobile network. The original comparison assumes the first 36,423 deduplicated rows retain their order. Keep the feature cache append-only. The split hashes feature vectors. Augmentations of held-out barcodes are excluded. The final network is refit after scoring.
+5. Run the TypeScript checks, Vitest and scripts/android-release.ps1. Check the reporting metrics before distribution. The data split cannot exclude similar package designs across different products.
+
+## Extra training data experiments
+
+- Run node ml_training/extra_packages.cjs with the same WASM and jpeg-js dependencies as the catalog trainer. It collects first submitted package images for previously unseen barcodes from Open Food Facts contributors (CC BY-SA), with source URLs saved alongside the vectors in .tools/extra-packages.jsonl. Categories are weak labels inferred from UK, US, French and German product titles. First submitted photos may show the back or side. Keep the local cache to reproduce this run.
+- Set ANGLES=1 and run node ml_training/augment.cjs for two rotated lighting variants per available cached front photo. Unset ANGLES afterwards.
+- Run python ml_training/train_expanded.py for the expanded experiment and add --photos-only for the comparison without the new rotations. Both retain the original augmentations. Evaluation uses the same catalog split as train_network.py and excludes extra photos with matching barcodes or identical feature vectors. Scores refer to the pre-refit weights. The refitted candidates go to .tools/more-network.json and .tools/photo-network.json. Compare expanded-evaluation.json and photo-evaluation.json with network-evaluation.json.
+- Run node ml_training/extend_labels.cjs to compare the original text model, the combined dataset and a separate fallback on a product-name split. The report uses accepted and correct counts, with correct a subset of accepted. These are clean catalog strings, not OCR photos. The script does not replace the live model.
+
+## Combined visual classifier
+
+Use the same cache and dependencies as above. Run `python ml_training/train_expanded.py --photos-only --hybrid` with NumPy available. The gallery must be in exactly the same barcode order as the exported data. The first evaluation fits the transform and neural network without test images. The last fit uses the full data for distribution. Training photos from the additional database vote on categories only.
+
+After checking ml_training/hybrid-evaluation.json, install .tools/hybrid-network.json as src/ml/visualNetwork.json and .tools/category-kernel.bin as public/models/category-kernel.bin together. Update ml_training/network-evaluation.json from the hybrid report. Run Vitest and TypeScript checks. The app uses a 70% similarity and 30% neural probability blend with a 0.65 cutoff. Without the gallery it uses neural predictions alone with a 0.7 cutoff. The existing evaluation split has informed model selection. Validate on independent phone photos before making public accuracy claims.
+
+
+The expanded trainer enforces a 75% minimum training share using distinct photos before augmentation. The report records train_unique before evaluation and refit_unique for the full fit. The 41,477-photo run used 33,581 training photos plus 1,760 augmentations, with 7,896 benchmark photos. The 0.65 cutoff accepted 869 predictions with 749 correct. Top-1 category accuracy was 3,811/7,896. These scores exclude barcode and OCR fallback. The benchmark influenced weight and cutoff selection. To repeat the similarity weight comparison, run node ml_training/fit_catalog.cjs --export then python ml_training/tune_similarity.py. It reserves 4,000 examples within the training partition. An initial weight of 15 improved the inner split but regressed on the catalog benchmark. The shipped weight of 6 adds regularized category directions to the covariance transform. Both the category directions and covariance are recomputed for each fit.

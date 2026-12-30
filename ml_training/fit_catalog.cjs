@@ -21,6 +21,13 @@ for(const line of source){
 }
 if(rows.length<1000) throw Error('insufficient feature data');
 const n=256,k=categories.length;
+if(process.argv.includes('--export')){
+  const data=new Float32Array(rows.length*(n+2));
+  rows.forEach(({x,y,test},i)=>data.set([...x,y,Number(test)],i*(n+2)));
+  fs.writeFileSync('.tools/category-training.bin',data);
+  fs.writeFileSync('.tools/training-codes.json',JSON.stringify(rows.map(r=>r.barcode)));
+  process.exit(0);
+}
 function fit(data){
   const a=Array.from({length:n},()=>new Float64Array(n+k));
   for(const {x,y} of data){

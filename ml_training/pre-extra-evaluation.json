@@ -1,0 +1,96 @@
+{
+  "unique": 39483,
+  "augmented": 1760,
+  "test": 7896,
+  "hits": 3451,
+  "train": 33347,
+  "original_test": 7299,
+  "original_hits": 3212,
+  "new_test": 597,
+  "new_hits": 239,
+  "per_category": {
+    "Sauces & Spreads": [
+      760,
+      295
+    ],
+    "Juices & Beverages": [
+      1167,
+      694
+    ],
+    "Noodles & Pasta": [
+      611,
+      221
+    ],
+    "Biscuits & Cookies": [
+      1071,
+      583
+    ],
+    "Milk & Dairy": [
+      1395,
+      796
+    ],
+    "Chips & Snacks": [
+      502,
+      170
+    ],
+    "Breakfast Cereals": [
+      856,
+      384
+    ],
+    "Chocolates & Confectionery": [
+      418,
+      89
+    ],
+    "Protein & Bars": [
+      393,
+      141
+    ],
+    "Condiments & Spices": [
+      304,
+      46
+    ],
+    "Bread & Bakery": [
+      199,
+      21
+    ],
+    "Ice Cream & Frozen Desserts": [
+      46,
+      9
+    ],
+    "Pantry Staples": [
+      174,
+      2
+    ]
+  },
+  "0.5": [
+    3589,
+    2162
+  ],
+  "0.6": [
+    2527,
+    1690
+  ],
+  "0.7": [
+    1678,
+    1222
+  ],
+  "0.8": [
+    1042,
+    820
+  ],
+  "0.85": [
+    744,
+    611
+  ],
+  "0.9": [
+    458,
+    393
+  ],
+  "training_config": {
+    "members": 3,
+    "width": 256,
+    "epochs": 36,
+    "dropout": 0.35
+  },
+  "selected_threshold": 0.7
+}

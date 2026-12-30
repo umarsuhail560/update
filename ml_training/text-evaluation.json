@@ -1,0 +1,17 @@
+{
+  "train": 40303,
+  "test": 9896,
+  "extra": 26248,
+  "before": {
+    "accepted": 3192,
+    "correct": 3063
+  },
+  "after": {
+    "accepted": 3091,
+    "correct": 2911
+  },
+  "fallback": {
+    "accepted": 3407,
+    "correct": 3167
+  }
+}

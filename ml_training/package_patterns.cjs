@@ -1,0 +1,13 @@
+module.exports=[/\b(ketchup|mayonnaise|jam|marmalade|pesto|peanut butter|hazelnut spread)\b/i,
+    /\b(juice|lemonade|smoothie|cola|squash|energy drink)\b/i,
+    /\b(noodles|spaghetti|penne|macaroni|fusilli|ravioli)\b/i,
+    /\b(biscuits?|cookies|crackers|shortbread)\b/i,
+    /\b(yogurt|yoghurt|cheddar|mozzarella|skimmed milk|whole milk)\b/i,
+    /\b(crisps|popcorn|pretzels|tortilla chips|potato chips)\b/i,
+    /\b(muesli|porridge|granola|corn flakes|weetabix)\b/i,
+    /\b(chocolate|truffles|fudge|toffee|gummies)\b/i,
+    /\b(protein bar|energy bar|cereal bar|granola bar)\b/i,
+    /\b(ground pepper|seasoning|curry powder|paprika|cumin|sea salt|ground cinnamon)\b/i,
+    /\b(bread|sourdough|bagels|croissants?|muffins?|baguette)\b/i,
+    /\b(ice cream|sorbet|gelato|ice lollies)\b/i,
+    /\b(plain flour|basmati rice|jasmine rice|long grain rice|olive oil|sunflower oil|lentils)\b/i];
