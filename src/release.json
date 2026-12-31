@@ -1,8 +1,9 @@
 {
-  "version": "1.8.0",
-  "code": 13,
+  "version": "1.8.1",
+  "code": 14,
   "playDistribution": false,
   "notes": [
+    "Search and scan locally. Photo matches now check flavor and pack size when the label is clear.",
     "Capture to analyze automatically. Watch live stages, cancel or retry without losing the photo.",
     "Compare portion sizes in a report and switch between recent scans and favorites on Home.",
     "Refresh the current page or switch languages beside the theme button.",
