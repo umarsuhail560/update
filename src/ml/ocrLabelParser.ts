@@ -159,7 +159,7 @@ export async function runOfflineOCR(imageDataUrl: string, signal?: AbortSignal):
   const ctx=await prepareLabel(imageDataUrl);
   signal?.throwIfAborted();
   try {
-    const lines=await readRegions(ctx.canvas);
+    const lines=await readRegions(ctx.canvas,signal);
     const text=lines.map(l=>l.text).join('\n');
     if (lines.length && usefulRead(text)) {
       const reliable=lines.filter(l=>l.confidence>=75).map(l=>l.text).join('\n');
