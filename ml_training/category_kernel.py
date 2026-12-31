@@ -29,7 +29,7 @@ def metric(images, labels, strength=6):
     axes/=np.maximum(np.linalg.norm(axes,axis=0),1e-12)
     return mean,(matrix+strength*axes@axes.T).astype('f')
 
-def evaluate(x,y,test,images,indices,classes,strength=6):
+def evaluate(x,y,test,images,indices,classes,strength=6,temperature=24):
     mask=~test[indices]
     rows=indices[mask]
     mean,matrix=metric(x[rows],y[rows],strength)
@@ -43,7 +43,7 @@ def evaluate(x,y,test,images,indices,classes,strength=6):
         centered=batch-mean
         q=centered@matrix
         q/=np.sqrt((centered*q).sum(1,keepdims=True))
-        votes=np.exp(24*(q@normalized.T-1))@targets
+        votes=np.exp(temperature*(q@normalized.T-1))@targets
         result.append(votes/votes.sum(1,keepdims=True))
     return np.vstack(result)
 
