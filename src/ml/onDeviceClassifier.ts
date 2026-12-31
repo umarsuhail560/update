@@ -1,3 +1,4 @@
+import { labelConflicts } from './productIdentity';
 import { packageWarning } from './packageGuard';
 import { CatalogProduct, FoodCategory, FoodScan, MLPredictionSummary } from '../types';
 import { cleanBarcodeDigits, FOOD_CATEGORIES, isValidGS1Barcode, normalizeCatalogProduct } from '../utils/catalogUtils';
@@ -109,7 +110,7 @@ async function detectBarcodeFromImageOffline(dataUrl: string, imgEl?: HTMLImageE
       const decoded = await qr.scanFile(file, false);
       await qr.clear();
       const digits = cleanBarcodeDigits(decoded || '');
-      if (digits.length >= 8) {
+      if (digits.length >= 8 && isValidGS1Barcode(digits)) {
         return digits;
       }
     } finally {
@@ -433,7 +434,7 @@ export async function analyzeProductImageOffline(
   const tokens = Array.from(new Set([...promptTokens, ...(parsedOcr.keywords || [])]));
   const oreoText=tokens.includes('oreo');
   const oreoHint=oreoText || (!frozen && !genericOnly && oreoScore>=1);
-  const matches = (await matchCatalogProductsByVisualAndText(tokens, predictedCategory, 6, hint))
+  const matches = (await matchCatalogProductsByVisualAndText(tokens, predictedCategory, 18, hint))
     .filter(m=>!frozen || m.product.category==='Ice Cream & Frozen Desserts');
   const candidateProducts = matches.map((m) => m.product);
   if (visualCode) {
@@ -446,6 +447,9 @@ export async function analyzeProductImageOffline(
     }
   }
 
+  const conflicts = labelConflicts(ocrText);
+  const byConflict = (a: CatalogProduct, b: CatalogProduct) => Number(conflicts(a)) - Number(conflicts(b));
+  candidateProducts.sort(byConflict);
   if (hint) candidateProducts.sort((a,b)=>Number(b.category===hint)-Number(a.category===hint));
 
   if ((!hint || hint==='Biscuits & Cookies') && !frozen && oreoHint && parsedOcr.extractedNutrientCount < 3 &&
@@ -455,8 +459,9 @@ export async function analyzeProductImageOffline(
     const products=[...new Map([...candidateProducts,...variants]
       .filter((p):p is CatalogProduct=>!!p && /\boreo\b/i.test(p.productName) && (!chocolate || /choco cr[eè]me/i.test(p.productName)))
       .map(p=>[p.id,p])).values()];
+    products.sort(byConflict);
     return {
-      scan:null, exactIdentified:false, candidateProducts:products, ocrRawText:ocrText,lines,
+      scan:null, exactIdentified:false, candidateProducts:products.slice(0, 6), ocrRawText:ocrText,lines,
       suggestedName:chocolate?'Oreo Choco Crème':'Oreo',
       mlSummary:{
         predictedCategory:'Biscuits & Cookies',categoryConfidence:0,topCategories:[],
@@ -466,7 +471,8 @@ export async function analyzeProductImageOffline(
       }
     };
   }
-  if (!hint && matches.length > 0 && visualCode === matches[0].product.barcode &&
+  candidateProducts.splice(6);
+  if (!hint && matches.length > 0 && !conflicts(matches[0].product) && visualCode === matches[0].product.barcode &&
       matches[0].confidence >= 0.8 && ocrConfidence >= 65 && matches[0].confidence - (matches[1]?.confidence || 0) >= 0.15) {
     const best = matches[0];
     const scan = buildOfflineScanFromProduct(best.product, {
@@ -565,7 +571,7 @@ export async function analyzeProductImageOffline(
   }
   const categoryFallbackCandidates=candidateProducts.filter(p=>!frozen || p.category==='Ice Cream & Frozen Desserts');
 
-  const suggested = candidateProducts.find(p => p.barcode === visualCode && (!hint || p.category === hint));
+  const suggested = candidateProducts.find(p => !conflicts(p) && p.barcode === visualCode && (!hint || p.category === hint));
   const mlSummary: MLPredictionSummary = {
     predictedCategory: predictedCategory || suggested?.category || null,
     categoryConfidence,
