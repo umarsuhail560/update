@@ -4,8 +4,17 @@ const assert=require('node:assert/strict');
  const srv=await (await import('vite')).preview({preview:{host:'127.0.0.1',port:5496,strictPort:true}});
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try {
-  const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+  const page=await browser.newPage({viewport:{width:360,height:800},serviceWorkers:"block",isMobile:true,hasTouch:true});
   const problems=[];
+  // Serve packaged assets locally while denying access to external services.
+  await page.context().route(/^https?:/, route=>{
+    const url=new URL(route.request().url());
+    if (url.pathname.startsWith('/api/') || /openfoodfacts[.]org$|generativelanguage[.]googleapis[.]com$/.test(url.hostname)) {
+      problems.push('Unexpected lookup at '+url.hostname+url.pathname);
+      return route.abort();
+    }
+    return url.origin==='http://127.0.0.1:5496' ? route.continue() : route.abort();
+  });
   page.on('pageerror',e=>problems.push(e.message));
   page.on('console',m=>{if(/Background reader unavailable|Line recognition unavailable/.test(m.text()))problems.push(m.text().slice(0,180))});
   await page.addInitScript(()=>{
