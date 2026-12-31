@@ -1,5 +1,5 @@
 from pathlib import Path
-import json, subprocess, sys
+import hashlib, json, subprocess, sys
 import numpy as np
 import category_kernel as kernel
 
@@ -15,6 +15,10 @@ original_count=len(x)
 codes=json.loads(Path('.tools/training-codes.json').read_text())
 lookup={code:i for i,code in enumerate(codes)}
 held_out={code for i,code in enumerate(codes) if test[i]}
+if len({code.zfill(14) for code in codes}) != len(codes):
+    raise ValueError('Repeated product barcode in the catalog split')
+if int(test.sum()) != 7896:
+    raise ValueError('Benchmark split changed')
 hybrid="--hybrid" in sys.argv
 photos_only='--photos-only' in sys.argv
 augmented=[]
@@ -27,8 +31,10 @@ import re
 base_augmented=len(augmented)
 seen_codes={code.zfill(14) for code in codes}
 seen_vectors={row[:256].tobytes() for row in data}
-for line in Path('.tools/extra-packages.jsonl').read_text(encoding='utf8').splitlines():
+source = Path('.tools/extra-packages.jsonl').read_bytes()
+for line in source.decode('utf8').splitlines():
     row=json.loads(line)
+    row['code'] = row['code'].zfill(14)
     if row['code'] in seen_codes or re.search(r'mix\b|electrolytes|shake|powder with|whey|quiche|tortelloni|cheese twists|digestive.*chocolate|sandwich|protein smoothie|dressing|\bsoup\b|roasted peanuts|flavoured|flavored|chocolate brownie|chocolate cake|pizza|squash|seasoned|sea salt|breading',row['title'],re.I):
         continue
     if row.get('country') in ('FR','DE') and re.search(r'ready2heat|poulet|h\u00e4hnchen|plat pr\u00e9par\u00e9|girasoli|solmon|soupe|suppe|arome|aroma|salade|salat|geschmack|sandwich|saucisse|wurst',row['title'],re.I):
@@ -55,6 +61,7 @@ if augmented:
 target=np.eye(len(labels),dtype='f')[y]
 
 def fit_member(ids,seed):
+    print('Training member', seed, 'on', len(ids), 'examples', flush=True)
     rng=np.random.default_rng(seed)
     mean=x[ids].mean(0)
     z=(x-mean)*16
@@ -109,15 +116,22 @@ report['per_category']={label:[int((y[test]==i).sum()),int(hits[y[test]==i].sum(
 for threshold in [.5,.6,.65,.7,.8,.85,.9]:
     accept=p.max(1)>=threshold
     report[str(threshold)]=[int(accept.sum()),int(hits[accept].sum())]
+report['extra_cache_sha256'] = hashlib.sha256(source).hexdigest()
+report['benchmark_codes_sha256'] = hashlib.sha256('\n'.join(sorted(held_out)).encode()).hexdigest()
+report['top1_accuracy'] = float(hits.mean())
+report['top3_accuracy'] = float(np.any(np.argsort(-p, axis=1)[:, :3] == y[test,None], axis=1).mean())
+report['macro_recall'] = float(np.mean([correct/n for n,correct in report['per_category'].values() if n]))
 print(report,flush=True)
 report['training_config']=dict(members=3,width=256,epochs=36,dropout=.35)
 report['selected_threshold']=0.65 if hybrid else 0.7
 if hybrid:
     report.update(metric_strength=6,neural_hits=neural_hits,neighbor_hits=neighbor_hits,neighbor_weight=.7)
     Path('.tools/hybrid-report.json').write_text(json.dumps(report,indent=2))
-    if report['hits']<=3454: raise RuntimeError('No improvement')
+    baseline = json.loads(Path('ml_training/network-evaluation.json').read_text())
+    if report['test'] != baseline['test'] or report['hits'] <= baseline['hits']:
+        print('No top-1 gain. Keeping the shipped model.', flush=True)
+        sys.exit(0)
     kernel.export(x,y,images,indices,codes,'.tools/category-kernel.bin')
-if report['test']!=7896: raise RuntimeError('Split changed')
 weights=fit(np.arange(len(x)))
 model=dict(categories=labels,**{k:a.astype(float).round(6).tolist() for k,a in zip(['hidden','bias','output','offset'],weights)})
 Path('.tools/hybrid-network.json' if hybrid else '.tools/photo-network.json' if photos_only else '.tools/more-network.json').write_text(json.dumps(model,separators=(',',':')))
