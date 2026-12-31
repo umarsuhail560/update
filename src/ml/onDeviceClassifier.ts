@@ -232,9 +232,15 @@ export interface OfflineImageAnalysisOutcome {
  * Full on-device ML + OCR + Photo Barcode + Local IndexedDB identification pipeline.
  * Works 100% offline with zero paid AI API calls.
  */
+export type ScanStage = 'barcode' | 'package' | 'label' | 'catalog';
+export interface ScanProgress {
+  signal?: AbortSignal;
+  onStage?: (stage:ScanStage)=>void;
+}
+
 export async function analyzeProductImageOffline(
   rawImageDataUrl: string,
-  options: {
+  options: ScanProgress & {
     userId: string;
     userAllergies?: string[];
     dietaryPreferences?: string[];
@@ -242,6 +248,11 @@ export async function analyzeProductImageOffline(
     categoryHint?: FoodCategory;
   }
 ): Promise<OfflineImageAnalysisOutcome> {
+  const stage = (name: ScanStage) => {
+    options.signal?.throwIfAborted();
+    options.onStage?.(name);
+  };
+  stage('barcode');
   const start = performance.now();
   const compressedImage = await compressImageDataUrl(rawImageDataUrl, 960, 0.82);
 
@@ -253,7 +264,8 @@ export async function analyzeProductImageOffline(
   }
 
   // Task 0: Attempt direct barcode decoding from the photo first (100% offline ZXing + BarcodeDetector)
-  const photoBarcode = await detectBarcodeFromImageOffline(compressedImage, imgEl);
+  const photoBarcode = await withTimeout(detectBarcodeFromImageOffline(compressedImage, imgEl), 5000, 'Photo barcode').catch(()=>null);
+  options.signal?.throwIfAborted();
   if (photoBarcode) {
     const exactByPhotoCode = await lookupProductByBarcodeOffline(photoBarcode);
     if (exactByPhotoCode) {
@@ -287,7 +299,18 @@ export async function analyzeProductImageOffline(
     }
   }
 
-  const readLabel=()=>withTimeout(runOfflineOCR(rawImageDataUrl),60000,'Local OCR');
+  stage('package');
+  const readLabel=async()=>{
+    const worker = new AbortController();
+    const abort = () => worker.abort();
+    options.signal?.addEventListener('abort',abort,{once:true});
+    try {
+      return await withTimeout(runOfflineOCR(rawImageDataUrl,worker.signal),45000,'Local OCR');
+    } finally {
+      options.signal?.removeEventListener('abort',abort);
+      abort();
+    }
+  };
   let oreoScore=-Infinity;
   let packageCategory:FoodCategory|null=null;
   let catalogMatch:Promise<Awaited<ReturnType<typeof catalogVisualMatch>>|null>=Promise.resolve(null);
@@ -300,7 +323,9 @@ export async function analyzeProductImageOffline(
   try {
     if (imgEl) {
       const model = await getMobileNetModel();
+      options.signal?.throwIfAborted();
       const result = await withTimeout<any>(model.classify(imgEl, 5), 15000, 'MobileNet classify');
+      options.signal?.throwIfAborted();
       mobileNetPredictions = result.predictions;
       catalogMatch=catalogVisualMatch(result.features).catch(()=>({
         code:null, category:visualCategory(result.features)
@@ -318,6 +343,7 @@ export async function analyzeProductImageOffline(
   }
 
   // Run local offline OCR to read printed product name, brand, barcode, ingredients & nutrition table
+  stage('label');
   let ocrText = '';
   let ocrConfidence = 0;
   let parsedOcr = parseNutritionAndIngredientsFromOCR(ocrText);
@@ -332,6 +358,7 @@ export async function analyzeProductImageOffline(
     console.warn('[OfflineOCR] Tesseract OCR skipped/fallback:', err);
   }
 
+  stage('catalog');
   const warning = packageWarning(mobileNetPredictions, ocrText, parsedOcr.extractedNutrientCount, parsedOcr.ingredients.length);
   if (warning) throw new Error(warning);
 
@@ -349,7 +376,8 @@ export async function analyzeProductImageOffline(
     };
   }
   // Task A: Category classification
-  const catalogResult=await catalogMatch;
+  const catalogResult=await withTimeout(catalogMatch,6000,'Gallery lookup').catch(()=>null);
+  options.signal?.throwIfAborted();
   visualCode=catalogResult?.code || visualCode;
   packageCategory=catalogResult?.category ?? null;
   const usefulTokens=identityTokens([...(options.userPrompt?.split(/\s+/)||[]),...parsedOcr.keywords]);

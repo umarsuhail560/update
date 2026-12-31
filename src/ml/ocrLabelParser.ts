@@ -134,7 +134,7 @@ export function parseNutritionAndIngredientsFromOCR(rawText: string): ParsedOCRL
   };
 }
 
-export async function runOfflineOCR(imageDataUrl: string): Promise<{
+export async function runOfflineOCR(imageDataUrl: string, signal?: AbortSignal): Promise<{
   lines?: LabelLine[];
   text: string;
   confidence: number;
@@ -155,7 +155,9 @@ export async function runOfflineOCR(imageDataUrl: string): Promise<{
       }
     : undefined;
 
+  signal?.throwIfAborted();
   const ctx=await prepareLabel(imageDataUrl);
+  signal?.throwIfAborted();
   try {
     const lines=await readRegions(ctx.canvas);
     const text=lines.map(l=>l.text).join('\n');
@@ -167,8 +169,12 @@ export async function runOfflineOCR(imageDataUrl: string): Promise<{
   }catch(error){
     console.warn('Line recognition unavailable, using Tesseract',error);
   }
+  signal?.throwIfAborted();
   const worker = await createWorker('eng', 1, workerOptions);
+  const stop = () => { void worker.terminate().catch(()=>{}); };
+  signal?.addEventListener('abort',stop,{once:true});
   try {
+    if(signal?.aborted) { stop(); signal.throwIfAborted(); }
     const reads:{text:string;confidence:number}[]=[];
     async function read(input:HTMLCanvasElement,mode:typeof PSM[keyof typeof PSM]){
       await worker.setParameters({tessedit_pageseg_mode:mode});
@@ -199,7 +205,8 @@ export async function runOfflineOCR(imageDataUrl: string): Promise<{
     parsed.keywords=parseNutritionAndIngredientsFromOCR(text).keywords;
     return { text, confidence:best?.confidence ?? confidence, parsed };
   } finally {
-    await worker.terminate();
+    signal?.removeEventListener('abort',stop);
+    if(!signal?.aborted) await worker.terminate();
   }
 }
 

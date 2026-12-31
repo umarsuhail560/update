@@ -16,7 +16,7 @@ import {
   upsertCatalogProduct,
 } from '../db/localFoodDb';
 import { buildOfflineScanFromProduct } from '../engine/productToScanConverter';
-import { analyzeProductImageOffline, OfflineImageAnalysisOutcome } from '../ml/onDeviceClassifier';
+import { analyzeProductImageOffline, OfflineImageAnalysisOutcome, type ScanProgress } from '../ml/onDeviceClassifier';
 import { cleanBarcodeDigits, normalizeCatalogProduct } from '../utils/catalogUtils';
 import { parseCalories, parseNutrientGrams } from '../utils/nutritionUtils';
 import { getStoredAllergyPreferences, getStoredDietaryPreferences } from '../utils/userPreferences';
@@ -291,10 +291,12 @@ export async function analyzeImageOfflineFirst(
   imageBase64: string,
   userId = 'guest',
   userPrompt?: string,
-  categoryHint?: FoodCategory
+  categoryHint?: FoodCategory,
+  progress?: ScanProgress
 ): Promise<OfflineImageAnalysisOutcome> {
   const { dietaryPreferences, allergyPreferences } = getActiveAnalysisPreferences();
   return analyzeProductImageOffline(imageBase64, {
+    ...progress,
     userId,
     userAllergies: allergyPreferences,
     dietaryPreferences,
