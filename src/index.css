@@ -472,3 +472,15 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
 .insight-facts>div>div small{font-size:11px;line-height:1.35;margin-top:4px}
 .insight-facts>div {grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(prefers-reduced-motion:no-preference){.portion-selector button{transition:background .2s,transform .18s}.portion-selector button:active{transform:scale(.94)}}
+
+.scan-library {min-width:0}
+.library-switch {display:grid;grid-template-columns:1fr 1fr 44px;gap:4px;align-items:stretch;margin-bottom:6px}
+.library-switch button {min-height:44px;display:flex;justify-content:center;align-items:center;gap:5px;font-weight:650;color:var(--sub);font-size:13px;padding:5px;border-radius:16px;overflow-wrap:anywhere}
+.library-switch button[aria-pressed=true]{background:#d8f7eb;color:#105541}
+.library-switch button:nth-child(2)[aria-pressed=true]{background:#ffdeea;color:#9c2251}
+.library-switch button:last-child,.library-tip {background:var(--surface);border:1px solid var(--line)}
+.library-switch svg {flex:none}
+.library-tip {color:var(--sub);padding:18px;text-align:center;font-size:14px;border-radius:18px}
+[dir=rtl] .library-switch button:last-child svg{transform:rotate(180deg)}
+@media(min-width:768px){.home-layout .scan-library{grid-column:2}}
+@media(prefers-reduced-motion:no-preference){.scan-library .scan-deck{animation:card-in .25s ease-out}}

@@ -67,6 +67,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     Hindi:['ऑफ़लाइन उत्पाद','रोज़मर्रा के उत्पाद','सभी देखें'],
     Arabic:['منتجات دون إنترنت','منتجات يومية','عرض الكل']
   }[language];
+  const [savedOnly,setSavedOnly]=useState(false);
   const [scans, setScans] = useState<FoodScan[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [dietaryPrefs, setDietaryPrefs] = useState<string[]>([]);
@@ -101,6 +102,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const recentScans = scans.slice(0, 7);
   const favoriteScans = scans.filter((s) => s.isFavorite);
+
+  const deck=savedOnly ? favoriteScans.slice(0,7) : recentScans;
+  const deckTitle=savedOnly ? t.favorites : t.recentScans;
+  const saveTip={
+    English:'Tap the heart on a report to save it here.',
+    Spanish:'Toca el corazón de un informe para guardarlo aquí.',
+    French:'Touchez le cœur du rapport pour le garder ici.',
+    German:'Tippe auf das Herz im Bericht, um ihn hier zu speichern.',
+    Hindi:'रिपोर्ट को यहाँ सहेजने के लिए दिल पर टैप करें।',
+    Arabic:'اضغط على القلب في التقرير لحفظه هنا.'
+  }[language];
 
   const healthyCount = scans.filter((s) => s.healthScore >= 60).length;
   const totalCount = scans.length;
@@ -191,15 +203,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <button onClick={()=>navigate('/scan',{state:{mode:'upload'}})}><span><Upload/></span>{t.upload}<ArrowRight size={16}/></button>
           <button onClick={()=>navigate('/compare')}><span><Scale/></span>{t.compare}<ArrowRight size={16}/></button>
         </div>
-        {recentScans.length > 0 && <section className="scan-deck" aria-label={t.recentScans}>
-          {recentScans.map((item,index) => <button key={item.id} onClick={()=>onSelectScan(item)}>
-            <span><small>{t.recentScans} · {index+1} / {recentScans.length}</small>
+        {recentScans.length > 0 && <section className="scan-library">
+          <div className="library-switch">
+            <button type="button" aria-pressed={!savedOnly} onClick={()=>setSavedOnly(false)}>{t.recentScans}</button>
+            <button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(true)}>
+              <Heart size={15} fill={savedOnly?'currentColor':'none'}/>{t.favorites} ({favoriteScans.length})
+            </button>
+            <button type="button" aria-label={browse+' · '+deckTitle} onClick={()=>navigate(savedOnly?'/saved':'/history')}><ArrowRight size={18}/></button>
+          </div>
+          {!deck.length && <p role="status" className="library-tip">{saveTip}</p>}
+          <div key={deckTitle} className="scan-deck" role="group" aria-label={deckTitle}>
+          {deck.map((item,index) => <button key={item.id} onClick={()=>onSelectScan(item)}>
+            <span><small>{deckTitle} · {index+1} / {deck.length}</small>
               <strong>{item.productName}</strong>
               <span>{item.category || item.brand}</span>
             </span>
             {item.imageUrl ? <img alt="" loading="lazy" src={item.imageUrl} onError={e=>e.currentTarget.hidden=true}/> : <Barcode size={36}/>}
             <ChevronRight size={18}/>
           </button>)}
+          </div>
         </section>}
         {localCatalogCount>0 && <button className="offline-count" onClick={()=>navigate('/search')}>
           <Database size={15}/>{localCatalogCount.toLocaleString(document.documentElement.lang)} {indexed}<ChevronRight size={15}/>
