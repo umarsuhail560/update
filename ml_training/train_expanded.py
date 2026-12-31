@@ -4,6 +4,7 @@ import numpy as np
 import category_kernel as kernel
 
 # Run from repo root. Reuse the catalog trainer's deduplication and split.
+local_epochs = 3 if '--local' in sys.argv else 0
 review = '--review' in sys.argv
 subprocess.run(['node','ml_training/fit_catalog.cjs','--export']+(['--review'] if review else []),check=True)
 data=np.fromfile('.tools/category-training.bin',dtype='<f4').reshape(-1,258)
@@ -102,7 +103,7 @@ p=np.exp(out-out.max(1,keepdims=True))
 p/=p.sum(1,keepdims=True)
 if hybrid:
     images,indices=kernel.gallery(x,codes,original_count,base_augmented)
-    votes=kernel.evaluate(x,y,test,images,indices,len(labels))
+    votes=kernel.evaluate(x,y,test,images,indices,len(labels),local_epochs=local_epochs)
     neural_hits=int((p.argmax(1)==y[test]).sum())
     neighbor_hits=int((votes.argmax(1)==y[test]).sum())
     p=.3*p+.7*votes
@@ -128,7 +129,7 @@ print(report,flush=True)
 report['training_config']=dict(members=3,width=256,epochs=36,dropout=.35)
 report['selected_threshold']=0.65 if hybrid else 0.7
 if hybrid:
-    report.update(metric_strength=6,neural_hits=neural_hits,neighbor_hits=neighbor_hits,neighbor_weight=.7)
+    report.update(local_epochs=local_epochs,metric_strength=6,neural_hits=neural_hits,neighbor_hits=neighbor_hits,neighbor_weight=.7)
     baseline = json.loads(Path('ml_training/network-evaluation.json').read_text())
     if baseline.get('benchmark_codes_sha256',report['benchmark_codes_sha256']) != report['benchmark_codes_sha256']:
         raise ValueError('Benchmark barcodes changed')
@@ -138,7 +139,7 @@ if hybrid:
         print('No top-1 gain. Keeping the shipped model.', flush=True)
         sys.exit(0)
     Path('.tools/hybrid-report.json').write_text(json.dumps(report,indent=2))
-    kernel.export(x,y,images,indices,codes,'.tools/category-kernel.bin')
+    kernel.export(x,y,images,indices,codes,'.tools/category-kernel.bin',local_epochs=local_epochs)
 weights=fit(np.arange(len(x)))
 model=dict(categories=labels,**{k:a.astype(float).round(6).tolist() for k,a in zip(['hidden','bias','output','offset'],weights)})
 Path('.tools/hybrid-network.json' if hybrid else '.tools/photo-network.json' if photos_only else '.tools/more-network.json').write_text(json.dumps(model,separators=(',',':')))

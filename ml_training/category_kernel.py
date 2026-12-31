@@ -17,7 +17,7 @@ def gallery(x, codes, original, augmented):
     extra=np.rint(new*255/new.max(1,keepdims=True)).astype('u1')
     return np.vstack((base,extra)),np.r_[0:original,original+augmented:len(x)]
 
-def metric(images, labels, strength=6):
+def metric(images, labels, strength=6, local_epochs=0):
     mean=images.mean(0)
     centered=images-mean
     covariance=centered.T@centered/len(images)
@@ -27,12 +27,16 @@ def metric(images, labels, strength=6):
     offsets=np.eye(int(labels.max())+1,dtype='f')[labels].T@centered
     axes=np.linalg.solve(covariance+.001*np.eye(images.shape[1]),offsets.T)
     axes/=np.maximum(np.linalg.norm(axes,axis=0),1e-12)
-    return mean,(matrix+strength*axes@axes.T).astype('f')
+    matrix=(matrix+strength*axes@axes.T).astype('f')
+    if local_epochs:
+        from learn_metric import optimize
+        matrix=optimize(centered,matrix,labels,local_epochs,local=True)
+    return mean,matrix
 
-def evaluate(x,y,test,images,indices,classes,strength=6,temperature=24):
+def evaluate(x,y,test,images,indices,classes,strength=6,temperature=24,local_epochs=0,metric_fn=metric):
     mask=~test[indices]
     rows=indices[mask]
-    mean,matrix=metric(x[rows],y[rows],strength)
+    mean,matrix=metric_fn(x[rows],y[rows],strength,local_epochs)
     normalized=images[mask].astype('f')
     normalized/=np.linalg.norm(normalized,axis=1,keepdims=True)
     normalized-=mean
@@ -47,8 +51,8 @@ def evaluate(x,y,test,images,indices,classes,strength=6,temperature=24):
         result.append(votes/votes.sum(1,keepdims=True))
     return np.vstack(result)
 
-def export(x,y,images,indices,codes,path):
-    mean,matrix=metric(x[indices],y[indices])
+def export(x,y,images,indices,codes,path,local_epochs=0):
+    mean,matrix=metric(x[indices],y[indices],local_epochs=local_epochs)
     normalized=images.astype('f')
     norm=np.linalg.norm(normalized,axis=1)
     centered=normalized/norm[:,None]-mean
