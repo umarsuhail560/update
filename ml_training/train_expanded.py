@@ -126,11 +126,15 @@ report['training_config']=dict(members=3,width=256,epochs=36,dropout=.35)
 report['selected_threshold']=0.65 if hybrid else 0.7
 if hybrid:
     report.update(metric_strength=6,neural_hits=neural_hits,neighbor_hits=neighbor_hits,neighbor_weight=.7)
-    Path('.tools/hybrid-report.json').write_text(json.dumps(report,indent=2))
     baseline = json.loads(Path('ml_training/network-evaluation.json').read_text())
+    if baseline.get('benchmark_codes_sha256',report['benchmark_codes_sha256']) != report['benchmark_codes_sha256']:
+        raise ValueError('Benchmark barcodes changed')
     if report['test'] != baseline['test'] or report['hits'] <= baseline['hits']:
+        report['refit_unique'] = 0
+        Path('.tools/hybrid-report.json').write_text(json.dumps(report,indent=2))
         print('No top-1 gain. Keeping the shipped model.', flush=True)
         sys.exit(0)
+    Path('.tools/hybrid-report.json').write_text(json.dumps(report,indent=2))
     kernel.export(x,y,images,indices,codes,'.tools/category-kernel.bin')
 weights=fit(np.arange(len(x)))
 model=dict(categories=labels,**{k:a.astype(float).round(6).tolist() for k,a in zip(['hidden','bias','output','offset'],weights)})

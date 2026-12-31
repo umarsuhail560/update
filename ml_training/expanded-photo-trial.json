@@ -1,0 +1,112 @@
+{
+  "unique": 42571,
+  "train_unique": 34675,
+  "refit_unique": 0,
+  "extra_photos": 3088,
+  "augmented": 1760,
+  "test": 7896,
+  "hits": 3802,
+  "train": 36435,
+  "original_test": 7299,
+  "original_hits": 3537,
+  "new_test": 597,
+  "new_hits": 265,
+  "per_category": {
+    "Sauces & Spreads": [
+      760,
+      325
+    ],
+    "Juices & Beverages": [
+      1167,
+      753
+    ],
+    "Noodles & Pasta": [
+      611,
+      220
+    ],
+    "Biscuits & Cookies": [
+      1071,
+      632
+    ],
+    "Milk & Dairy": [
+      1395,
+      862
+    ],
+    "Chips & Snacks": [
+      502,
+      188
+    ],
+    "Breakfast Cereals": [
+      856,
+      426
+    ],
+    "Chocolates & Confectionery": [
+      418,
+      90
+    ],
+    "Protein & Bars": [
+      393,
+      188
+    ],
+    "Condiments & Spices": [
+      304,
+      62
+    ],
+    "Bread & Bakery": [
+      199,
+      26
+    ],
+    "Ice Cream & Frozen Desserts": [
+      46,
+      11
+    ],
+    "Pantry Staples": [
+      174,
+      19
+    ]
+  },
+  "0.5": [
+    1831,
+    1435
+  ],
+  "0.6": [
+    1136,
+    945
+  ],
+  "0.65": [
+    853,
+    735
+  ],
+  "0.7": [
+    634,
+    549
+  ],
+  "0.8": [
+    288,
+    261
+  ],
+  "0.85": [
+    181,
+    170
+  ],
+  "0.9": [
+    106,
+    103
+  ],
+  "extra_cache_sha256": "f8fbc69780506b946494a912b1e07b3a638de34927f452a090f21e95f7d52763",
+  "benchmark_codes_sha256": "8ed6ecb6ce7f93782469c7cb367f508905e0a0e01765394e4689a2ede82d6afa",
+  "top1_accuracy": 0.4815096251266464,
+  "top3_accuracy": 0.7420212765957447,
+  "macro_recall": 0.37613381825862724,
+  "training_config": {
+    "members": 3,
+    "width": 256,
+    "epochs": 36,
+    "dropout": 0.35
+  },
+  "selected_threshold": 0.65,
+  "metric_strength": 6,
+  "neural_hits": 3423,
+  "neighbor_hits": 3697,
+  "neighbor_weight": 0.7
+}
