@@ -82,3 +82,9 @@ After checking ml_training/hybrid-evaluation.json, install .tools/hybrid-network
 
 
 The expanded trainer enforces a 75% minimum training share using distinct photos before augmentation. The report records train_unique before evaluation and refit_unique for the full fit. The 41,477-photo run used 33,581 training photos plus 1,760 augmentations, with 7,896 benchmark photos. The 0.65 cutoff accepted 869 predictions with 749 correct. Top-1 category accuracy was 3,811/7,896. These scores exclude barcode and OCR fallback. The benchmark influenced weight and cutoff selection. To repeat the similarity weight comparison, run node ml_training/fit_catalog.cjs --export then python ml_training/tune_similarity.py. It reserves 4,000 examples within the training partition. An initial weight of 15 improved the inner split but regressed on the catalog benchmark. The shipped weight of 6 adds regularized category directions to the covariance transform. Both the category directions and covariance are recomputed for each fit.
+
+## Additional package photo trials
+
+The extra_packages.cjs collector added 1,136 distinct Open Food Facts product codes from France and Germany. Filtering retained 1,094 new images. Title-based labels can be noisy. The cache now contains 250 candidate records per category before filtering. Use the cache hash in the trial reports to check the input. The cache is local.
+
+Run train_expanded.py with --hybrid --photos-only for expanded-photo-trial.json and --hybrid for expanded-angle-trial.json. Both used 34,675 distinct training examples and 7,896 separate benchmark examples. The first achieved 3,802 correct and the second 3,779 versus the prior 3,811. Neither was refitted for distribution. These measure first-choice category predictions from images alone. The benchmark has been used for model selection.
