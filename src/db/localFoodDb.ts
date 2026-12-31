@@ -12,18 +12,8 @@ export const extendedCount = Capacitor.getPlatform()==='android' ? Object.values
 async function extendedSearch(words:string) {
   if (words.length<2) return [];
   const numeric = /^[0-9 ]+$/.test(words) && words.replaceAll(' ','').length>=8;
-  let items: FoodRow[];
-  if (extendedCount) {
-    ({items} = await foods.find(numeric ? {code:words.replaceAll(' ','').padStart(14,'0')} : {words}));
-  } else {
-    if (typeof window==='undefined' || !navigator.onLine) return [];
-    try {
-      const r = await fetch('/api/catalog?q='+encodeURIComponent(words),{signal:AbortSignal.timeout(4000)});
-      if (!r.ok) return [];
-      ({items} = await r.json());
-      if (!Array.isArray(items)) return [];
-    } catch { return []; }
-  }
+  if (!extendedCount) return [];
+  const {items} = await foods.find(numeric ? {code:words.replaceAll(' ','').padStart(14,'0')} : {words});
   return items.map(row=>normalizeCatalogProduct({
     barcode: row.code.replace(/^0(?=.{13}$)/,''),
     productName:row.title,brand:row.brand,country:row.country,category:packageCategory(row.title,standardizeCategory(row.title)),

@@ -1,6 +1,6 @@
 import {saveScanToFirestore} from '../services/scanService';
 import {catalogCategories, extendedCount} from '../db/localFoodDb';
-import coverage from '../data/catalogCoverage.json';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -254,7 +254,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onSelectScan }) => {
           </form>
 
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Browse by category or search by product, brand or barcode. Search also checks {Object.values(coverage.counts).reduce((a,b)=>a+b,0).toLocaleString()} {extendedCount ? 'on-device' : 'online'} records from the US, UK, Germany and France. Some products overlap.
+            Browse by category or search by product, brand or barcode. {extendedCount > 0 && <>Search also checks {extendedCount.toLocaleString()} on-device records from the US, UK, Germany and France. Some products overlap.</>}
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs">
             {['All', ...FOOD_CATEGORIES].map((cat) => {

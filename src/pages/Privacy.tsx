@@ -7,7 +7,7 @@ export function Privacy(){
     <p>Updated 28 December 2026</p>
     <h2 className="font-bold">Camera and food searches</h2>
     <p>NutriScan AI processes camera frames and selected food photos on your device to read labels and barcodes and suggest products. Camera access is optional. You can revoke it through system settings. This version excludes embedded camera images from new scan uploads.</p>
-    <p>Online lookups may send barcodes or search terms to Open Food Facts or our web host, Vercel. Loading remote product images also contacts image providers. Those services receive network information such as your IP address. Voice playback uses the selected system speech service, which may process text online.</p>
+    <p>Barcode and product searches use the local catalog. Loading remote product images contacts image providers. Those services receive network information such as your IP address. Voice playback uses the selected system speech service, which may process text online.</p>
     <h2 className="font-bold">Accounts and saved records</h2>
     <p>Guest history and preferences stay on this device and can be visible to other guest users. With an account, Google Firebase handles sign-in and stores your user ID, email, profile, dietary and allergy preferences, scan history, favorites and activity counts for synchronization. Feedback includes your message and sender details so administrators can respond. Avoid including private medical information.</p>
     <h2 className="font-bold">Retention and controls</h2>

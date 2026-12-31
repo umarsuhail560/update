@@ -13,11 +13,10 @@ import { CatalogProduct, FoodCategory, FoodScan } from '../types';
 import {
   lookupProductByBarcodeOffline,
   searchProductsOffline,
-  upsertCatalogProduct,
 } from '../db/localFoodDb';
 import { buildOfflineScanFromProduct } from '../engine/productToScanConverter';
 import { analyzeProductImageOffline, OfflineImageAnalysisOutcome, type ScanProgress } from '../ml/onDeviceClassifier';
-import { cleanBarcodeDigits, normalizeCatalogProduct } from '../utils/catalogUtils';
+import { cleanBarcodeDigits } from '../utils/catalogUtils';
 import { parseCalories, parseNutrientGrams } from '../utils/nutritionUtils';
 import { getStoredAllergyPreferences, getStoredDietaryPreferences } from '../utils/userPreferences';
 
@@ -157,11 +156,7 @@ export interface OfflineBarcodeLookupResult {
 }
 
 /**
- * Offline-First Barcode Lookup Pipeline:
- * 1. Check local IndexedDB catalog first (O(1) barcode + alias index, zero API calls).
- * 2. Only when missing locally AND device is online, query Open Food Facts public v2 API,
- *    normalize, cache locally in IndexedDB, and build deterministic FoodScan.
- * 3. If not found, return honest unknown status without fabricating nutrition values.
+ * Search installed catalogs only.
  */
 export async function analyzeBarcodeOfflineFirst(
   barcode: string,
@@ -189,103 +184,21 @@ export async function analyzeBarcodeOfflineFirst(
     };
   }
 
-  // Step 2: Online Open Food Facts public lookup fallback (no paid LLM required)
-  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
-  if (isOnline && cleanCode.length >= 8) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      const res = await fetch(
-        `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(cleanCode)}.json`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timer);
-
-      if (res.ok) {
-        const json: any = await res.json();
-        if (json?.status === 1 && json.product) {
-          const p = json.product;
-          const productName = p.product_name || p.product_name_en || p.generic_name || '';
-          if (productName) {
-            const nutr = p.nutriments || {};
-            const normalized = normalizeCatalogProduct({
-              barcode: cleanCode,
-              productName,
-              brand: p.brands || 'Unknown Brand',
-              manufacturer: p.manufacturing_places || p.brands || '',
-              category: p.categories || p.categories_tags?.[0] || 'Pantry Staples',
-              country: p.countries || 'International',
-              imageUrl: p.image_front_url || p.image_url || '',
-              ingredientsText: p.ingredients_text_en || p.ingredients_text || '',
-              allergens: Array.isArray(p.allergens_tags) ? p.allergens_tags : [],
-              additives: Array.isArray(p.additives_tags)
-                ? p.additives_tags.map((t: string) => t.replace(/^en:/i, '').toUpperCase())
-                : [],
-              servingSize: p.serving_size || '100g',
-              netQuantity: p.quantity || '',
-              nutrition: {
-                caloriesKcal: nutr['energy-kcal_100g'] ?? nutr['energy-kcal'] ?? null,
-                proteinG: nutr.proteins_100g ?? nutr.proteins ?? null,
-                fatG: nutr.fat_100g ?? nutr.fat ?? null,
-                saturatedFatG: nutr['saturated-fat_100g'] ?? nutr['saturated-fat'] ?? null,
-                carbohydratesG: nutr.carbohydrates_100g ?? nutr.carbohydrates ?? null,
-                sugarG: nutr.sugars_100g ?? nutr.sugars ?? null,
-                fiberG: nutr.fiber_100g ?? nutr.fiber ?? null,
-                saltG: nutr.salt_100g ?? nutr.salt ?? null,
-                sodiumMg:
-                  typeof nutr.sodium_100g === 'number'
-                    ? Math.round(nutr.sodium_100g * 1000)
-                    : null,
-              },
-              source: 'Open Food Facts Live Sync (ODbL-1.0)',
-              license: 'ODbL-1.0',
-              verificationStatus: 'community',
-            });
-
-            await upsertCatalogProduct(normalized, false);
-            const scan = buildOfflineScanFromProduct(normalized, {
-              userId,
-              userAllergies: allergyPreferences,
-              dietaryPreferences,
-              analysisSource: 'local_database',
-            });
-
-            return {
-              found: true,
-              barcode: cleanCode,
-              source: normalized.source,
-              offline: false,
-              product: normalized,
-              data: scan,
-            };
-          }
-        }
-      }
-    } catch {
-      // ignore network error and fall through to honest unknown response
-    }
-  }
-
   return {
     found: false,
     barcode: cleanCode,
-    offline: !isOnline,
-    message: isOnline
-      ? `Barcode ${cleanCode} was not found in the local database or Open Food Facts. You can scan the nutrition label with OCR or add this product manually.`
-      : `Offline mode: Barcode ${cleanCode} is not in the preloaded local database. Scan the nutrition label via Offline OCR or add it manually to your local database.`,
+    offline: true,
+    message: 'Barcode missing from this device. Scan the nutrition label or add the product manually.',
   };
 }
 
-/**
- * Compatibility wrapper preserving existing signature while delegating to offline-first lookup.
- */
 export async function analyzeBarcodeWithAI(barcode: string, userId = 'guest') {
   return analyzeBarcodeOfflineFirst(barcode, userId);
 }
 
 /**
  * Offline-First Image Analysis using on-device TF.js MobileNetV2 + Tesseract OCR + IndexedDB match.
- * Does NOT call external paid AI APIs unless explicitly requested online fallback.
+ * Does NOT call external paid AI APIs.
  */
 export async function analyzeImageOfflineFirst(
   imageBase64: string,
@@ -322,7 +235,7 @@ export interface SearchProductSummary {
 }
 
 /**
- * Offline-first catalog search in IndexedDB, optionally enriched from Open Food Facts when online.
+ * Offline-first catalog search in IndexedDB.
  */
 export async function searchProductsOfflineFirst(
   queryStr: string,
@@ -348,71 +261,6 @@ export async function searchProductsOfflineFirst(
       isRemote: false,
     };
   });
-
-  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
-  const trimmed = queryStr.trim();
-  if (!isOnline || trimmed.length < 2 || mappedLocal.length || (categoryFilter && categoryFilter !== 'All')) {
-    return mappedLocal;
-  }
-
-  const queryTokens = trimmed
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t.length >= 2);
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const offRes = await fetch(
-      `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(trimmed)}&search_simple=1&action=process&json=1&page_size=10`,
-      { signal: controller.signal }
-    );
-    clearTimeout(timer);
-
-    if (offRes.ok) {
-      const data: any = await offRes.json();
-      const seenBarcodes = new Set(mappedLocal.map((m) => m.barcode));
-      if (Array.isArray(data?.products)) {
-        for (const p of data.products) {
-          const code = cleanBarcodeDigits(p.code || '');
-          const nameRaw = String(p.product_name || p.product_name_en || '').trim();
-          const brandRaw = String(p.brands || '').trim();
-          if (!code || !nameRaw || seenBarcodes.has(code)) continue;
-          const hay = `${nameRaw} ${brandRaw}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
-          const words = new Set(hay.split(' '));
-          if (!queryTokens.length || !queryTokens.every(t=>words.has(t))) continue;
-          seenBarcodes.add(code);
-          mappedLocal.push({
-            productName: nameRaw,
-            brand: brandRaw || 'Open Food Facts',
-            barcode: code,
-            category: p.categories || '',
-            country: p.countries || '',
-            verificationStatus: 'community',
-            nutriscore: (p.nutriscore_grade || '').toUpperCase(),
-            imageUrl: p.image_small_url || p.image_front_small_url || '',
-            calories:
-              p.nutriments?.['energy-kcal_100g'] !== undefined
-                ? `${Math.round(p.nutriments['energy-kcal_100g'])} kcal`
-                : 'Not listed',
-            sugar:
-              p.nutriments?.sugars_100g !== undefined
-                ? `${Math.round(p.nutriments.sugars_100g * 10) / 10}g`
-                : 'Not listed',
-            protein:
-              p.nutriments?.proteins_100g !== undefined
-                ? `${Math.round(p.nutriments.proteins_100g * 10) / 10}g`
-                : 'Not listed',
-            isRemote: true,
-          });
-        }
-      }
-    }
-  } catch {
-    // offline or timeout — return local catalog hits cleanly
-  }
 
   return mappedLocal;
 }
