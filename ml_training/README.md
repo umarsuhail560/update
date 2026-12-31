@@ -88,3 +88,9 @@ The expanded trainer enforces a 75% minimum training share using distinct photos
 The extra_packages.cjs collector added 1,136 distinct Open Food Facts product codes from France and Germany. Filtering retained 1,094 new images. Title-based labels can be noisy. The cache now contains 250 candidate records per category before filtering. Use the cache hash in the trial reports to check the input. The cache is local.
 
 Run train_expanded.py with --hybrid --photos-only for expanded-photo-trial.json and --hybrid for expanded-angle-trial.json. Both used 34,675 distinct training examples and 7,896 separate benchmark examples. The first achieved 3,802 correct and the second 3,779 versus the prior 3,811. Neither was refitted for distribution. These measure first-choice category predictions from images alone. The benchmark has been used for model selection.
+
+## Training label and similarity experiments
+
+Run node ml_training/label_review.test.cjs and python ml_training/test_metric.py to check the label rules and holdout isolation. Use python ml_training/train_expanded.py --photos-only --hybrid --review to generate the reviewed training cache. The rules changed 359 training titles' categories without changing the 7,896 benchmark targets. The review-only run scored 3,785 correct.
+
+On the reviewed cache, python ml_training/learn_metric.py --local tested zero, one, three and six epochs on 4,000 internal validation photos. Correct counts were 1,855, 1,843, 1,881 and 1,862 respectively. Adding --local to the reviewed training command used three epochs, scoring 3,729 on the full benchmark. Neither run replaced the shipped weights. The training images use inferred categories. Measuring field performance requires independently verified photos and labels.
