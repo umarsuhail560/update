@@ -4,7 +4,8 @@ import numpy as np
 import category_kernel as kernel
 
 # Run from repo root. Reuse the catalog trainer's deduplication and split.
-subprocess.run(['node','ml_training/fit_catalog.cjs','--export'],check=True)
+review = '--review' in sys.argv
+subprocess.run(['node','ml_training/fit_catalog.cjs','--export']+(['--review'] if review else []),check=True)
 data=np.fromfile('.tools/category-training.bin',dtype='<f4').reshape(-1,258)
 x=data[:,:256].copy()
 x/=np.linalg.norm(x,axis=1,keepdims=True)
@@ -116,6 +117,8 @@ report['per_category']={label:[int((y[test]==i).sum()),int(hits[y[test]==i].sum(
 for threshold in [.5,.6,.65,.7,.8,.85,.9]:
     accept=p.max(1)>=threshold
     report[str(threshold)]=[int(accept.sum()),int(hits[accept].sum())]
+if review:
+    report['reviewed_labels']=len(json.loads(Path('.tools/review.json').read_text(encoding='utf8')))
 report['extra_cache_sha256'] = hashlib.sha256(source).hexdigest()
 report['benchmark_codes_sha256'] = hashlib.sha256('\n'.join(sorted(held_out)).encode()).hexdigest()
 report['top1_accuracy'] = float(hits.mean())

@@ -5,6 +5,8 @@ const category=require('../src/utils/packageCategory.js').default;
 const products=new Map(require('../public/data/catalog-manifest.json').shards.flatMap(s=>require('../public'+s))
   .map(p=>[p.barcode,p]));
 const categories=require('../src/ml/labelWeights.json').categories;
+const review=require('./label_review.cjs');
+const corrections=[];
 const seen=new Set(), rows=[];
 const source=fs.readFileSync('.tools/package-features.jsonl','utf8').split('\n');
 source.pop(); // the last record may still be writing
@@ -22,6 +24,19 @@ for(const line of source){
 if(rows.length<1000) throw Error('insufficient feature data');
 const n=256,k=categories.length;
 if(process.argv.includes('--export')){
+  if(process.argv.includes('--review')){
+    for(const row of rows){
+      if(row.test) continue;
+      const title=products.get(row.barcode).productName;
+      const before=categories[row.y], after=review(title,before);
+      if(before===after) continue;
+      if(!categories.includes(after)) throw Error(after);
+      corrections.push({barcode:row.barcode,title,before,after});
+      row.y=categories.indexOf(after);
+    }
+    fs.writeFileSync('.tools/review.json',JSON.stringify(corrections));
+    console.log('Training labels changed:',corrections.length);
+  }
   const data=new Float32Array(rows.length*(n+2));
   rows.forEach(({x,y,test},i)=>data.set([...x,y,Number(test)],i*(n+2)));
   fs.writeFileSync('.tools/category-training.bin',data);
