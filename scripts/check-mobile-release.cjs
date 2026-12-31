@@ -17,6 +17,31 @@ async function check(id){
 await p.goto(url,{waitUntil:'domcontentloaded'});
 await p.locator('.pantry-card').first().waitFor();
 await check('dashboard');
+const languages=p.locator('header .header-shortcut select');
+if(await languages.locator('option').count()!==6) throw Error('Language options missing');
+for (const [width,language,code] of [[320,'Arabic','ar'],[390,'Hindi','hi'],[360,'English','en']]) {
+  await p.setViewportSize({width,height:800});
+  await languages.selectOption(language);
+  await p.waitForFunction(lang=>document.documentElement.lang===lang,code);
+  await check('header '+code);
+  const fits=await p.locator('.header-tools').evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return box.left>=0 && box.right<=innerWidth && el.offsetHeight<=48;
+  });
+  if(!fits)throw Error('Header overflow');
+  if(code==='hi'){
+    await Promise.all([p.waitForEvent('domcontentloaded'),p.locator('button.header-shortcut').click()]);
+    await languages.waitFor();
+    if(await languages.inputValue()!==language) throw Error('Language lost after refresh');
+  }
+}
+const search=p.locator('.home-search input');
+await search.fill('test');
+p.once('dialog',dialog=>dialog.dismiss());
+await p.getByRole('button',{name:'Refresh',exact:true}).click();
+if(await search.inputValue()!=='test') throw Error('Refresh lost unsaved text');
+await search.fill('');
+console.log('Header language, refresh and cancellation passed');
 await p.waitForTimeout(800);
 await p.screenshot({path:'.tools/home150.png'});
 await p.locator('.pantry-card').first().click();
