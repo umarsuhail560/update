@@ -463,3 +463,12 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
 @media(max-width:385px){.app-shell header>div:has(.header-tools>.lucide-download, .header-tools .lucide-download)>button:first-child span{display:none}}
 @media(max-width:330px){.app-shell header>div>button:first-child span{display:none}}
 @media(min-width:768px) and (max-width:1350px){.header-tools>button span:not(.font-bold){display:none}}
+
+.portion-selector {margin:15px 0 12px;color:#d9e8ff;font-size:14px}
+.portion-selector>div {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.portion-selector>section {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.portion-selector button {min-height:44px;border-radius:14px;font-weight:650;background:#ffffff14;border:1px solid #ffffff22}
+.portion-selector button[aria-pressed=true]{background:#b0f9e1;color:#07382e}
+.insight-facts>div>div small{font-size:11px;line-height:1.35;margin-top:4px}
+.insight-facts>div {grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(prefers-reduced-motion:no-preference){.portion-selector button{transition:background .2s,transform .18s}.portion-selector button:active{transform:scale(.94)}}

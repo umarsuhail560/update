@@ -1,3 +1,4 @@
+import {portionAmount} from '../utils/portion';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FoodScan } from '../types';
@@ -75,6 +76,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
   const [expanded,setExpanded]=useState<string[]>([]);
   const [shareSuccess, setShareSuccess] = useState<boolean>(false);
   const [showVoiceModal, setShowVoiceModal] = useState<boolean>(false);
+  const [portion,setPortion]=useState(1);
   const [labelView,setLabelView] = useState(false);
   const [imgFailed, setImgFailed] = useState<boolean>(false);
 
@@ -272,6 +274,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
             </button>
             <button
               type="button"
+              aria-pressed={isFavorite}
               onClick={handleFavoriteToggle}
               aria-label={t.favorites}
               className={`w-11 h-11 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-colors ${
@@ -338,9 +341,20 @@ export const ResultPage: React.FC<ResultPageProps> = ({ scan, onBack, onScanUpda
                 <strong>{t.additiveLabel}</strong><p>{additives.join(', ') || 'No additive data listed.'}</p>
                 <strong>Ingredients</strong><p>{ingredients.join(', ') || t.ingredientsNotParsed}</p>
               </div> : <div key="facts" className="insight-facts">
-                <p>{t.per} {scan.servingSize || '100g'}</p>
-                <div>{[[t.calories,scan.calories],[t.sugar,scan.sugar],[t.protein,scan.protein],[t.fat,scan.fat]].map(([title,value])=>
-                  <div key={title}><span>{title}</span><strong>{value || '—'}</strong></div>)}</div>
+                {scan.servingSize && <section className="portion-selector" aria-label={t.serving}>
+                  <div>
+                    <span>{t.serving}</span>
+                    <strong dir="auto">{portionAmount(scan.servingSize,portion) ?? (portion+' × '+scan.servingSize)}</strong>
+                  </div>
+                  <section>{[0.5,1,1.5,2].map(factor=>
+                    <button key={factor} type="button" dir="ltr" aria-pressed={portion===factor}
+                      onClick={()=>setPortion(factor)}>{factor}×</button>)}</section>
+                </section>}
+                <div aria-live="polite">{[[t.calories,scan.calories],[t.sugar,scan.sugar],[t.protein,scan.protein],[t.fat,scan.fat]].map(([title,value])=>
+                  <div key={title}><span>{title}</span>
+                    <strong>{portion===1 ? value || '—' : portionAmount(value,portion) ?? '—'}</strong>
+                    {portion!==1 && <small>{t.per} {scan.servingSize} · {value || '—'}</small>}
+                  </div>)}</div>
               </div>}
             </section>
             <nav aria-label="Product details" className="report-links">
