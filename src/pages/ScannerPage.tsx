@@ -8,7 +8,7 @@ import {
   analyzeImageOfflineFirst,
   saveScanToFirestore,
 } from '../services/scanService';
-import { OfflineImageAnalysisOutcome } from '../ml/onDeviceClassifier';
+import type { OfflineImageAnalysisOutcome, ScanStage } from '../ml/onDeviceClassifier';
 import { buildOfflineScanFromProduct } from '../engine/productToScanConverter';
 import { getStoredAllergyPreferences, getStoredDietaryPreferences } from '../utils/userPreferences';
 import {
@@ -48,6 +48,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [categoryHint, setCategoryHint] = useState<FoodCategory | ''>('');
   const [userPrompt, setUserPrompt] = useState<string>('');
+  const [stage,setStage]=useState<ScanStage>('barcode');
+  const active=useRef<AbortController|null>(null);
+  const preview=useRef<HTMLDivElement>(null);
+  const steps={barcode:'Checking the barcode',package:'Recognizing the package',label:'Reading your label',catalog:'Matching products'};
   const [analyzing, setAnalyzing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -109,20 +113,27 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   };
 
   const capturePhoto = () => {
-    if (!videoRef.current || !canvasRef.current) return;
+    if (active.current || !videoRef.current || !canvasRef.current) return;
     const video = videoRef.current;
-    if (!video.videoWidth || !video.videoHeight) return;
+    if (!video.videoWidth || !video.videoHeight || video.readyState < 2) {
+      setError('The camera is starting. Try again in a moment.');
+      return;
+    }
     const canvas = canvasRef.current;
     canvas.width = video.videoWidth || 640;
     canvas.height = video.videoHeight || 480;
     const ctx = canvas.getContext('2d');
-    if (ctx) {
+    try {
+      if (!ctx) throw Error();
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
       setError(null);
       setSelectedImage(dataUrl);
       setMlOutcome(null);
       stopCamera();
+      void runAnalysis(dataUrl);
+    } catch {
+      setError('Could not capture the photo. Please try again.');
     }
   };
 
@@ -149,18 +160,55 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     }
   };
 
-  const completeWithScan = async (scan: FoodScan) => {
+  const completeWithScan = async (scan: FoodScan, signal:AbortSignal) => {
+    signal.throwIfAborted();
     const uid = userProfile?.uid || 'guest';
     const { id: _ignoreId, ...rest } = scan;
     const saved = await saveScanToFirestore({ ...rest, userId: uid }, uid);
-    await updateUserStats(saved.healthScore >= 60);
-    onScanComplete(saved);
+    void updateUserStats(saved.healthScore >= 60).catch(()=>window.dispatchEvent(new Event('scan-sync-error')));
+    if(!signal.aborted) onScanComplete(saved);
   };
 
-  const handleSelectCandidate = async (product: CatalogProduct) => {
+  useEffect(()=>()=>{active.current?.abort();},[userProfile?.uid]);
+  useEffect(()=>{
+    if (analyzing) preview.current?.scrollIntoView({block:'center'});
+  },[analyzing]);
+
+  const withScan = async (initial:ScanStage,work:(signal:AbortSignal)=>Promise<void>)=>{
+    if(active.current) return;
+    const controller=new AbortController();
+    active.current=controller;
+    const finish=()=>{
+      if(active.current!==controller) return;
+      active.current=null;
+      setAnalyzing(false);
+    };
+    const timer=window.setTimeout(()=>{
+      controller.abort();
+      setError('This scan took too long. Retry the photo or scan the barcode.');
+    },75000);
+    controller.signal.addEventListener('abort',()=>{
+      window.clearTimeout(timer);
+      finish();
+    },{once:true});
+    setStage(initial);
     setAnalyzing(true);
     setError(null);
     try {
+      // Let the preview paint before starting image processing.
+      await new Promise(resolve=>window.setTimeout(resolve,32));
+      controller.signal.throwIfAborted();
+      await work(controller.signal);
+    } catch(err) {
+      if(!controller.signal.aborted) setError(err instanceof Error ? err.message : t.analysisFailed);
+    } finally {
+      window.clearTimeout(timer);
+      finish();
+    }
+  };
+
+  const handleSelectCandidate = (product: CatalogProduct) =>
+    withScan('catalog',async signal=>{
       const uid = userProfile?.uid || 'guest';
       const scan = buildOfflineScanFromProduct(product, {
         userId: uid,
@@ -176,42 +224,18 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           honestNote: `User confirmed local candidate match (${product.productName}) after on-device classification.`,
         };
       }
-      await completeWithScan(scan);
-    } catch (err: any) {
-      setError(err?.message || t.analysisFailed);
-    } finally {
-      setAnalyzing(false);
-    }
-  };
+      await completeWithScan(scan,signal);
+    });
 
-  const activeAnalysis = useRef(0);
-  useEffect(() => () => { ++activeAnalysis.current; }, []);
-  const runAnalysis = async () => {
-    const request = ++activeAnalysis.current;
-    if (!selectedImage) return;
-    setAnalyzing(true);
-    setError(null);
+  const runAnalysis = (photo:string) => withScan('barcode', async signal=>{
     setMlOutcome(null);
-
-    try {
-      const uid = userProfile?.uid || 'guest';
-      const outcome = await analyzeImageOfflineFirst(selectedImage, uid, userPrompt, categoryHint || undefined);
-
-      if (request !== activeAnalysis.current) return;
-      if (outcome.scan) {
-        await completeWithScan(outcome.scan);
-        return;
-      }
-
-      setMlOutcome(outcome);
-    } catch (err: any) {
-      console.error('Analysis error:', err);
-      setError(err.message || t.analysisFailed);
-    } finally {
-      setAnalyzing(false);
-    }
-  };
-
+    const outcome=await analyzeImageOfflineFirst(photo,userProfile?.uid || 'guest',userPrompt,categoryHint || undefined,{
+      signal, onStage:step=>{if(!signal.aborted) setStage(step);}
+    });
+    signal.throwIfAborted();
+    if(outcome.scan) await completeWithScan(outcome.scan,signal);
+    else setMlOutcome(outcome);
+  });
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 pb-28 md:pb-12 transition-colors">
@@ -233,7 +257,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               disabled={analyzing}
               onClick={() => {
                 setMode('photo');
-                setError(null); setSelectedImage(null);
+                setUserPrompt(''); setError(null); setSelectedImage(null);
                 setMlOutcome(null);
               }}
               className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition-colors ${
@@ -249,7 +273,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               disabled={analyzing}
               onClick={() => {
                 setMode('upload');
-                setError(null); setSelectedImage(null);
+                setUserPrompt(''); setError(null); setSelectedImage(null);
                 setMlOutcome(null);
               }}
               className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition-colors ${
@@ -284,11 +308,15 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Camera / Preview Frame */}
           <div className="lg:col-span-7">
-            <div className="camera-frame relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/80 dark:border-slate-800 aspect-[4/3] lg:aspect-[16/10] flex items-center justify-center shadow-sm">
+            <div ref={preview} className="camera-frame relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/80 dark:border-slate-800 aspect-[4/3] lg:aspect-[16/10] flex items-center justify-center shadow-sm">
               {analyzing && (
-                <div className="scan-light" role="status" aria-live="polite">
-                  <i aria-hidden="true" />
-                  <div><strong>Reading your label</strong><p>{t.analyzingDetails}</p></div>
+                <div className="scan-light spectrum">
+                  <i aria-hidden="true" /><b aria-hidden="true" />
+                  <button type="button" data-back-dismiss onClick={()=>active.current?.abort()}>{t.cancel} <X size={15}/></button>
+                  <div role="status" aria-live="polite">
+                    <strong key={stage}>{steps[stage]}</strong>
+                    <span aria-hidden="true">{Object.keys(steps).map(step=><em key={step} data-active={step===stage}/>)}</span>
+                  </div>
                 </div>
               )}
 
@@ -304,7 +332,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                       type="button"
                       disabled={analyzing}
                       onClick={() => {
-                        setError(null); setSelectedImage(null);
+                        setUserPrompt(''); setError(null); setSelectedImage(null);
                         setMlOutcome(null);
                       }}
                       aria-label="Clear image"
@@ -393,7 +421,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                 Choose a category to prioritize matching products when we read the label.
               </p>
             </div>
-            {selectedImage ? (
+            {analyzing ? null : selectedImage ? (
               <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
                 <div>
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
@@ -414,7 +442,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     type="button"
                     disabled={analyzing}
                     onClick={() => {
-                      setError(null); setSelectedImage(null);
+                      setUserPrompt(''); setError(null); setSelectedImage(null);
                       setMlOutcome(null);
                     }}
                     className="flex-1 h-11 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs rounded-xl transition-colors"
@@ -423,7 +451,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={runAnalysis}
+                    onClick={()=>void runAnalysis(selectedImage)}
                     disabled={analyzing}
                     className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-colors"
                   >
@@ -444,7 +472,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             ) : null}
 
             {/* ML / OCR Candidate Selector */}
-            {mlOutcome && !mlOutcome.scan && (
+            {!analyzing && mlOutcome && !mlOutcome.scan && (
               <div ref={resultRef} role="status" className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#111827] border border-amber-300 dark:border-amber-600/50 shadow-sm space-y-3.5">
                 {mlOutcome.suggestedName && <div>
                   <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Possible match</p>

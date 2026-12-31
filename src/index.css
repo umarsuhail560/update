@@ -484,3 +484,27 @@ main input:focus-visible,main textarea:focus-visible {outline:2px solid var(--ac
 [dir=rtl] .library-switch button:last-child svg{transform:rotate(180deg)}
 @media(min-width:768px){.home-layout .scan-library{grid-column:2}}
 @media(prefers-reduced-motion:no-preference){.scan-library .scan-deck{animation:card-in .25s ease-out}}
+
+.scan-light.spectrum {background:linear-gradient(180deg,#06173255,#07183718 45%,#030e29bd);isolation:isolate}
+.scan-light.spectrum>i::before,.scan-light.spectrum>b {
+ position:absolute;inset:-35%;pointer-events:none;will-change:transform;z-index:-1;
+ background:radial-gradient(ellipse at 28% 38%,#49e6ffc9,transparent 33%),radial-gradient(ellipse at 70% 60%,#5664ffc9,transparent 36%),radial-gradient(ellipse at 45% 76%,#495bff9e,transparent 38%);
+}
+.scan-light.spectrum>b {background:radial-gradient(ellipse at 68% 30%,#be87ffb8,transparent 29%),radial-gradient(ellipse at 38% 70%,#00ecc4a8,transparent 30%);mix-blend-mode:screen}
+.scan-light.spectrum>i::after {top:7%;height:3px;box-shadow:0 0 16px #74e5ff,0 -15px 48px 12px #67cfff66}
+.scan-light.spectrum>button {position:absolute;top:12px;inset-inline-end:12px;z-index:2;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:30px;background:#041533cc;border:1px solid #ffffff42;font-size:14px;color:white}
+.scan-light.spectrum>div {padding:28px 10px 19px;background:linear-gradient(transparent,#021127ed)}
+.scan-light.spectrum strong {display:block;letter-spacing:-.025em}
+.spectrum span {display:flex;justify-content:center;gap:5px;margin-top:10px}
+.spectrum em {height:5px;width:14px;background:#ffffff61;border-radius:20px}
+.spectrum em[data-active=true] {width:36px;background:#a4fff0;box-shadow:0 0 12px #42dcff}
+@media(prefers-reduced-motion:no-preference){
+ .scan-light.spectrum>i::before {animation:spectrum-drift 4s ease-in-out infinite alternate}
+ .scan-light.spectrum>b {animation:spectrum-drift 5.6s ease-in-out infinite alternate-reverse}
+ .scan-light.spectrum>i::after {animation:spectrum-pass 2.6s ease-in-out infinite alternate}
+ .spectrum em {transition:width .25s,background .25s}
+ .spectrum strong {animation:card-in .25s ease-out}
+}
+@keyframes spectrum-drift {0%{transform:translate3d(-9%,-6%,0) scale(.88) rotate(-12deg)}50%{transform:translate3d(6%,2%,0) scale(1.1) rotate(16deg)}100%{transform:translate3d(2%,9%,0) scale(1.22) rotate(64deg)}}
+@keyframes spectrum-pass {to{transform:translate3d(0,56cqh,0)}}
+.camera-frame:has(.spectrum){container-type:size}
